@@ -228,7 +228,7 @@ Sources **列出實際送入模型的檢索候選片段**，不代表模型逐�
 .venv\Scripts\python tools\deploy_space.py
 ```
 
-免費帳號的 Gradio Space 只能選 ZeroGPU，但程式本身用不到 GPU。在網頁上新增的文件，Space 重新啟動後會消失。
+免費帳號的 Gradio Space 只能選 ZeroGPU，但程式本身用不到 GPU；`app.py` 裡的 `zero_gpu_placeholder` 只是為了通過 ZeroGPU 的啟動檢查，不會被呼叫。在網頁上新增的文件，Space 重新啟動後會消失。
 
 ### 公開 Demo 時鎖住示範文件
 

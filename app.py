@@ -8,11 +8,21 @@ from services.errors import AppError
 from services.gemini_service import GeminiService
 from services.quick_action_service import QuickActionService
 from services.rag_service import RAGService
-from settings import CONFIG_PATH, DEFAULT_MODEL, DOCUMENTS_DIR, PROTECTED_DOCUMENTS, QUICK_ACTIONS_PATH, SERVER_NAME
+from settings import CONFIG_PATH, DEFAULT_MODEL, DOCUMENTS_DIR, ON_SPACES, PROTECTED_DOCUMENTS, QUICK_ACTIONS_PATH, SERVER_NAME
 from ui.chat_tab import build_chat_tab
 from ui.documents_tab import build_documents_tab
 from ui.settings_view import build_settings_view
 from ui.theme import CSS, FAVICON_PATH, HEAD, THEME_JS, build_theme, palette_html
+
+
+if ON_SPACES:
+    # 免費帳號的 Gradio Space 只能用 ZeroGPU，它啟動時要求至少有一個 GPU 函式。
+    # 這個程式用不到 GPU（模型在 Google 端執行），所以只宣告、不會呼叫，也不會用掉訪客的額度。
+    import spaces  # Space 環境內建，本機不需要安裝
+
+    @spaces.GPU(duration=1)
+    def zero_gpu_placeholder():
+        return None
 
 
 def create_app():
