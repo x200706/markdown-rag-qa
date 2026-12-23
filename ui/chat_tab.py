@@ -7,6 +7,32 @@ from ui.components import error_text, page_header
 
 THINKING = "*思考中，通常要半分鐘到一分鐘，Google 忙線時會更久…*"
 
+# 快速內容一次放出整份文件，要從開頭讀起：把按鈕那則訊息固定在聊天框頂端。
+# Gradio 更新內容後約 0.3 秒會自己捲到底，所以要固定一小段時間，之後使用者可以自由捲動。
+SHOW_FROM_TOP = """() => {
+    const box = document.querySelector('#knowledge-chatbot .bubble-wrap');
+    const pin = () => {
+        const latest = box && [...box.querySelectorAll('.user-row')].pop();
+        if (latest) box.scrollTop += latest.getBoundingClientRect().top - box.getBoundingClientRect().top - 12;
+    };
+    pin();
+    box?.addEventListener('scroll', pin);
+    setTimeout(() => box?.removeEventListener('scroll', pin), 700);
+}"""
+# 送出問題後捲到最新訊息。停在文件開頭時，Gradio 不會自己跟著回答往下捲。
+# 要和送出綁在同一個事件，另外綁一個會等到整段回答寫完才執行
+FOLLOW_ANSWER = """(...inputs) => {
+    const rows = () => document.querySelectorAll('#knowledge-chatbot .user-row').length;
+    const before = rows(), started = Date.now();
+    const timer = setInterval(() => {
+        const box = document.querySelector('#knowledge-chatbot .bubble-wrap');
+        const added = rows() > before;
+        if (added && box) box.scrollTop = box.scrollHeight;
+        if (added || Date.now() - started > 10000) clearInterval(timer);
+    }, 50);
+    return inputs;
+}"""
+
 
 def format_sources(result: RAGResult) -> str:
     if not result.sources:
@@ -73,7 +99,8 @@ def build_chat_tab(rag: RAGService, key, model, quick_state):
                 def quick_action(previous, action=label, target=filename):
                     return controller.quick(action, target, previous)
                 button.click(quick_action, [history], [chatbot, history, status],
-                             api_visibility="private", concurrency_id="chat")
+                             api_visibility="private", concurrency_id="chat").then(
+                                 None, None, None, js=SHOW_FROM_TOP, api_visibility="private")
 
     with gr.Row(equal_height=False, elem_classes=["chat-composer"]):
         question = gr.Textbox(label="問題", placeholder="輸入問題，按 Enter 傳送", scale=5)
@@ -83,4 +110,5 @@ def build_chat_tab(rag: RAGService, key, model, quick_state):
     # Gradio session state/components, never global credentials or history.
     # 按鈕和 Enter 共用一個事件，回答途中再送出會被忽略，不會蓋掉正在寫的回答
     gr.on([send.click, question.submit], controller.send, inputs, outputs, trigger_mode="once",
-          show_progress="hidden", api_visibility="private", concurrency_id="chat", concurrency_limit=5)
+          show_progress="hidden", api_visibility="private", concurrency_id="chat", concurrency_limit=5,
+          js=FOLLOW_ANSWER)
