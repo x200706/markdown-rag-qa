@@ -1,0 +1,7 @@
+config.txt
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.log
+.tmp/

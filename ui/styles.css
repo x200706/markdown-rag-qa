@@ -1,0 +1,50 @@
+:root { color-scheme: light; }
+.gradio-container, .gradio-container.dark, .gradio-container .dark {
+    --background-fill-primary: #ffffff;
+    --background-fill-secondary: #edf4f9;
+    --error-background-fill: #fff5f5;
+    --error-text-color: #8a2525;
+}
+body, .gradio-container { background: #f5f8fb !important; }
+.gradio-container { max-width: none !important; width: 100% !important; }
+.gradio-container, .gradio-container button, .gradio-container input,
+.gradio-container textarea, .gradio-container select, .gradio-container .prose {
+    font-family: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Heiti TC", sans-serif !important;
+}
+.gradio-container * { box-shadow: none !important; text-shadow: none !important; }
+.gradio-container button { transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease; }
+.chat-composer { align-items: center !important; }
+.chat-composer > button { align-self: center !important; }
+/* Gradio adds its clear control separately from Chatbot.buttons. */
+#knowledge-chatbot .top-panel { display: none !important; }
+.gradio-container button:focus-visible { outline: 2px solid #286694; outline-offset: 3px; }
+.gradio-container input:focus-visible, .gradio-container textarea:focus-visible {
+    outline: 2px solid #62a4dd; outline-offset: 1px;
+}
+#app-sidebar { background: #ffffff !important; border-right: 1px solid #d2e0eb; }
+.brand { display: flex; align-items: center; gap: 12px; margin: 8px 0 24px; }
+.brand-icon { color: #286694; font-size: 22px; }
+.brand-name { color: #343434; font-size: 19px; font-weight: 600; }
+.brand-caption { margin-top: 4px; color: #5d6b78; font-size: 12px; }
+.nav-item { justify-content: flex-start !important; min-height: 46px; padding-left: 18px !important; }
+.fa-button::before, .fa-button button::before {
+    font-family: "Font Awesome 6 Free"; font-weight: 900; font-style: normal;
+    display: inline-block; width: 1.2em; margin-right: 10px; text-align: center;
+}
+.icon-chat::before, .icon-chat button::before { content: "\f075" / ""; }
+.icon-documents::before, .icon-documents button::before { content: "\f15c" / ""; }
+.icon-settings::before, .icon-settings button::before { content: "\f013" / ""; }
+.icon-send::before, .icon-send button::before { content: "\f1d8" / ""; }
+.icon-login::before, .icon-login button::before { content: "\f2f6" / ""; }
+.icon-add::before, .icon-add button::before { content: "\f067" / ""; }
+.icon-save::before, .icon-save button::before { content: "\f0c7" / ""; }
+.icon-edit::before, .icon-edit button::before { content: "\f044" / ""; }
+.icon-delete::before, .icon-delete button::before { content: "\f2ed" / ""; }
+.page-header { margin: 6px 0 18px; }
+.page-header h1 { display: flex; align-items: center; gap: 12px; color: #343434; font-size: 26px; font-weight: 600; margin: 0 0 8px; }
+.page-header h1 i { color: #286694; font-size: 23px; }
+.page-header p { color: #5d6b78; font-size: 14px; line-height: 1.7; margin: 0; }
+.sidebar-note { margin-top: 28px; color: #5d6b78; font-size: 12px; line-height: 1.8; }
+@media (prefers-reduced-motion: reduce) {
+    .gradio-container button { transition: none !important; transform: none !important; }
+}

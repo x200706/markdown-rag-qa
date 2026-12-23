@@ -1,0 +1,7 @@
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD_HASH=
+# Run python setup_admin.py to generate the hash; never put a password here.
+# Optional defaults (no API key here)
+GEMINI_MODEL=gemini-flash-latest
+TOP_K=4
+PORT=7860
