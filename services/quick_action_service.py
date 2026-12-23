@@ -9,15 +9,17 @@ from services.errors import AppError
 
 
 class QuickActionService:
-    def __init__(self, path: Path, documents: DocumentService):
-        self.path, self.documents = path, documents
+    def __init__(self, path: Path, documents: DocumentService, defaults: tuple[str, ...] = ()):
+        self.path, self.documents, self.defaults = path, documents, defaults
         self.lock = RLock()
 
     def filenames(self) -> list[str]:
-        """已設定的文件檔名（照設定順序）；檔案壞掉或不存在時當作沒有設定。"""
+        """已設定的文件檔名（照設定順序）；從沒設定過時用預設值，檔案壞掉時當作空的。"""
         with self.lock:
             try:
                 data = json.loads(self.path.read_text(encoding="utf-8-sig"))
+            except FileNotFoundError:
+                return list(self.defaults)
             except (OSError, UnicodeError, ValueError):
                 return []
         names = data.get("filenames") if isinstance(data, dict) else None

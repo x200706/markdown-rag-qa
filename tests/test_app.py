@@ -247,6 +247,11 @@ class AppTests(unittest.TestCase):
         self.seed()
         quick = QuickActionService(self.root / "quick.json", self.docs)
         self.assertEqual(quick.items(), [])
+        # 從沒設定過時顯示預設文件；管理員存過空清單就照設定，不再出現預設
+        preset = QuickActionService(self.root / "preset.json", self.docs, ("rules.md", "missing.md"))
+        self.assertEqual(preset.items(), [("請假規定", "rules.md")])
+        preset.save([])
+        self.assertEqual(preset.items(), [])
         quick.save(["rules.md"])
         self.assertEqual(quick.items(), [("請假規定", "rules.md")])
         with self.assertRaisesRegex(AppError, "找不到文件"):

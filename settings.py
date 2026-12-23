@@ -13,4 +13,6 @@ SERVER_NAME = "0.0.0.0" if ON_SPACES else "127.0.0.1"
 # 部署到別處時可以自己設 PROTECT_DEMO_DOCUMENTS=1
 DEMO_DOCUMENTS = ("credit.md", "gym_contract.md", "insurance_policy.md")
 PROTECTED_DOCUMENTS = DEMO_DOCUMENTS if ON_SPACES or os.environ.get("PROTECT_DEMO_DOCUMENTS") == "1" else ()
+# 公開 Demo 還沒設定快速內容時，先放示範文件，讓訪客知道可以問什麼；本機預設不放
+DEFAULT_QUICK_ACTIONS = PROTECTED_DOCUMENTS
 DEFAULT_MODEL = "models/gemma-4-26b-a4b-it"

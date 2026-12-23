@@ -8,7 +8,7 @@ from services.errors import AppError
 from services.gemini_service import GeminiService
 from services.quick_action_service import QuickActionService
 from services.rag_service import RAGService
-from settings import CONFIG_PATH, DEFAULT_MODEL, DOCUMENTS_DIR, ON_SPACES, PROTECTED_DOCUMENTS, QUICK_ACTIONS_PATH, SERVER_NAME
+from settings import CONFIG_PATH, DEFAULT_MODEL, DEFAULT_QUICK_ACTIONS, DOCUMENTS_DIR, ON_SPACES, PROTECTED_DOCUMENTS, QUICK_ACTIONS_PATH, SERVER_NAME
 from ui.chat_tab import build_chat_tab
 from ui.documents_tab import build_documents_tab
 from ui.settings_view import build_settings_view
@@ -35,7 +35,7 @@ def create_app():
     documents = DocumentService(DOCUMENTS_DIR, PROTECTED_DOCUMENTS)
     rag = RAGService(documents, BM25Retriever(), GeminiService(), config.top_k if config else 4)
     auth = AuthService(config, config_error)
-    quick = QuickActionService(QUICK_ACTIONS_PATH, documents)
+    quick = QuickActionService(QUICK_ACTIONS_PATH, documents, DEFAULT_QUICK_ACTIONS)
     default_model = config.model if config else DEFAULT_MODEL
     try:
         port = int(os.environ.get("PORT", config.port if config else 7860))
