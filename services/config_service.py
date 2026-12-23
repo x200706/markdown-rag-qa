@@ -4,7 +4,7 @@ import os
 import tempfile
 from services.errors import AppError
 from services.password_service import hash_password, validate_password_hash
-from settings import DEFAULT_MODEL
+from settings import DEFAULT_MODEL, DEFAULT_TOP_K, TOP_K_MAX, TOP_K_MIN
 
 
 # 還沒設定過管理員時的預設帳密（Demo 用）；執行 setup_admin.py 設定後就不再有效
@@ -17,7 +17,7 @@ class Config:
     admin_username: str
     admin_password_hash: str = field(repr=False)
     model: str = DEFAULT_MODEL
-    top_k: int = 4
+    top_k: int = DEFAULT_TOP_K
     port: int = 7860
 
 
@@ -35,8 +35,8 @@ class ConfigService:
         probe = dict(values, ADMIN_USERNAME=values.get("ADMIN_USERNAME", "setup"),
                      ADMIN_PASSWORD_HASH="")
         try:
-            top_k, port = int(probe.get("TOP_K", "4")), int(probe.get("PORT", "7860"))
-            if not 1 <= top_k <= 20 or not 1024 <= port <= 65535:
+            top_k, port = int(probe.get("TOP_K", DEFAULT_TOP_K)), int(probe.get("PORT", "7860"))
+            if not TOP_K_MIN <= top_k <= TOP_K_MAX or not 1024 <= port <= 65535:
                 raise ValueError
         except ValueError:
             raise AppError("管理員設定無法初始化，請檢查 config.txt。") from None
@@ -82,11 +82,11 @@ class ConfigService:
             raise AppError("尚未設定管理員，請執行 python setup_admin.py 產生密碼雜湊。")
         validate_password_hash(values["ADMIN_PASSWORD_HASH"])
         try:
-            top_k, port = int(values.get("TOP_K", "4")), int(values.get("PORT", "7860"))
-            if not 1 <= top_k <= 20 or not 1024 <= port <= 65535:
+            top_k, port = int(values.get("TOP_K", DEFAULT_TOP_K)), int(values.get("PORT", "7860"))
+            if not TOP_K_MIN <= top_k <= TOP_K_MAX or not 1024 <= port <= 65535:
                 raise ValueError
         except ValueError:
-            raise AppError("TOP_K 必須介於 1–20；PORT 必須介於 1024–65535。") from None
+            raise AppError(f"TOP_K 必須介於 {TOP_K_MIN}–{TOP_K_MAX}；PORT 必須介於 1024–65535。") from None
         return Config(values["ADMIN_USERNAME"], values["ADMIN_PASSWORD_HASH"], values.get("GEMINI_MODEL", DEFAULT_MODEL), top_k, port)
 
     def load(self) -> Config:

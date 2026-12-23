@@ -8,7 +8,7 @@ from services.errors import AppError
 from services.gemini_service import GeminiService
 from services.quick_action_service import QuickActionService
 from services.rag_service import RAGService
-from settings import CONFIG_PATH, DEFAULT_MODEL, DEFAULT_QUICK_ACTIONS, DOCUMENTS_DIR, ON_SPACES, PROTECTED_DOCUMENTS, QUICK_ACTIONS_PATH, SERVER_NAME
+from settings import CONFIG_PATH, DEFAULT_MODEL, DEFAULT_QUICK_ACTIONS, DEFAULT_TOP_K, DOCUMENTS_DIR, ON_SPACES, PROTECTED_DOCUMENTS, QUICK_ACTIONS_PATH, SERVER_NAME
 from ui.chat_tab import build_chat_tab
 from ui.documents_tab import build_documents_tab
 from ui.settings_view import build_settings_view
@@ -32,8 +32,9 @@ def create_app():
         config = config_service.load_or_default()
     except AppError as error:
         config_error = str(error)
+    default_top_k = config.top_k if config else DEFAULT_TOP_K
     documents = DocumentService(DOCUMENTS_DIR, PROTECTED_DOCUMENTS)
-    rag = RAGService(documents, BM25Retriever(), GeminiService(), config.top_k if config else 4)
+    rag = RAGService(documents, BM25Retriever(), GeminiService(), default_top_k)
     auth = AuthService(config, config_error)
     quick = QuickActionService(QUICK_ACTIONS_PATH, documents, DEFAULT_QUICK_ACTIONS)
     default_model = config.model if config else DEFAULT_MODEL
@@ -59,9 +60,9 @@ def create_app():
         with gr.Column(visible=False) as documents_view:
             authenticated, login_panel, management = build_documents_tab(documents, auth, rag, quick, quick_state)
         with gr.Column(visible=False) as settings_view:
-            settings = build_settings_view(default_model)
+            settings = build_settings_view(default_model, default_top_k)
         with gr.Column(visible=True, elem_id="chat-view") as chat_view:
-            build_chat_tab(rag, settings.key, settings.model, quick_state)
+            build_chat_tab(rag, settings.key, settings.model, settings.top_k, quick_state)
             gr.HTML('<footer class="disclaimer"><i class="fa-solid fa-circle-info" aria-hidden="true"></i>'
                     'AI 回答由大型語言模型產生，可能理解錯誤或算錯數字；重要資訊請以原始文件核實。</footer>', padding=False)
 
@@ -78,7 +79,7 @@ def create_app():
                          [chat_view, documents_view, settings_view, login_panel, management,
                           chat_navigation, document_navigation, settings_navigation],
                          api_visibility="private", concurrency_id="documents")
-        demo.load(None, None, [settings.key, settings.model], js=settings.restore_js, api_visibility="private")
+        demo.load(None, None, [settings.key, settings.model, settings.top_k], js=settings.restore_js, api_visibility="private")
         demo.load(quick.items, outputs=[quick_state], api_visibility="private")
     return demo, port
 

@@ -1,5 +1,7 @@
 # AI 知識庫（markdown-rag-qa）
 
+**[線上 Demo](https://x200706-markdown-rag-qa.hf.space)**：放在 Hugging Face Spaces，閒置後第一次打開要等一下。不用 Key 就能看示範文件，提問要填自己的 Gemini API Key。
+
 可以對自己的 Markdown 文件發問的網頁工具：先用 BM25 找出相關條文，再讓 Gemma 根據條文回答，並附上出處。用 Python 和 Gradio 製作，檢索部分自己實作，沒有用 LangChain 之類的框架。
 
 ![對話頁：問退費金額，回答列出計算過程與出處](screenshots/chat.png)
@@ -10,6 +12,7 @@
 
 - **回答附出處**：來源由程式依檢索結果產生，模型不能自己編；文件沒寫的會說資料不足。
 - **檢索自己實作**：依標題切段加 BM25，支援中英文，不需要向量資料庫。
+- **可調整參考段落數**：每次提問交給模型 4 到 8 段，預設 6；越多越不容易漏條文，也越耗 Token。
 - **邊寫邊顯示**：Google 忙線時自動重試，等太久會說明原因。
 - **網頁上管理文件**：左邊寫 Markdown、右邊即時預覽，儲存後立刻可以問。
 - **自備 API Key**：Key 可以存在自己的瀏覽器，伺服器不保存。
@@ -23,14 +26,14 @@
 
 用自編的[黃金問答集](tests/golden_qa.md)測試：19 題，出自虛構的健身房合約和保險條款，專挑跨條文計算、邊界值和「文件沒寫」的題目。
 
-| 項目 | 結果（Top K = 4） |
+| 項目 | 結果 |
 |---|---|
-| Gemma 回答 | 19 題中對 15 題、半對 1 題、錯 3 題 |
-| 檢索 Recall@4 | 90.2%（17 題有標註條文） |
-| 需要的條文全部找到 | 70.6%；Top K = 8 時為 100% |
+| Gemma 回答（Top K = 4） | 19 題中對 15 題、半對 1 題、錯 3 題 |
+| 檢索 Recall（17 題有標註條文） | Top K = 4 為 90.2%；6 為 100% |
+| 需要的條文全部找到 | Top K = 4 為 70.6%；6 為 100% |
 | MRR | 1.000 |
 
-沒答對的 4 題都是檢索漏了條文，沒有出現算術錯誤。題目少又是自編的，不代表真實文件上的表現。各題回答、指標定義與限制見 [EVALUATION.md](EVALUATION.md)。
+沒答對的 4 題都是檢索漏了條文，沒有出現算術錯誤，所以預設值後來從 4 改成 6；改成 6 之後還沒有重測 Gemma 的回答。題目少又是自編的，不代表真實文件上的表現。各題回答、指標定義與限制見 [EVALUATION.md](EVALUATION.md)。
 
 ## 快速開始
 
@@ -157,13 +160,13 @@ python app.py
 ADMIN_USERNAME=admin
 ADMIN_PASSWORD_HASH=scrypt$131072$8$1$<salt>$<hash>
 GEMINI_MODEL=models/gemma-4-26b-a4b-it
-TOP_K=4
+TOP_K=6
 PORT=7860
 ```
 
 以上 `<salt>` 與 `<hash>` 只是格式說明，不可直接貼入當作有效設定。請執行 `python setup_admin.py` 自動產生；也可不複製範例，讓此工具建立 config.txt。新密碼至少 12 字元、UTF-8 不超過 1024 bytes，空白不會被裁切。重新執行工具可更新帳號及重設密碼。請使用本機互動式 terminal，密碼不透過命令列參數傳入。
 
-設定使用 UTF-8、每行 `KEY=value`；未知或重複欄位會拒絕。Top K 範圍 1–20，PORT 範圍 1024–65535。變更設定或重設密碼後需重新啟動 App，已執行的 App 不會自動重新載入帳密。
+設定使用 UTF-8、每行 `KEY=value`；未知或重複欄位會拒絕。`TOP_K` 是「模型設定」裡參考段落數的預設值，範圍 4–8；PORT 範圍 1024–65535。變更設定或重設密碼後需重新啟動 App，已執行的 App 不會自動重新載入帳密。
 
 ### 從舊版明文設定遷移
 
@@ -218,7 +221,7 @@ Sources **列出實際送入模型的檢索候選片段**，不代表模型逐�
 
 ## 操作：模型設定
 
-在側欄選擇「模型設定」，填寫 API Key 與模型 ID；按「儲存」會以未加密的 localStorage 存在這台電腦的瀏覽器，伺服器不保存；共用電腦請不要儲存。此頁不放部署資訊。Top K、埠號等由部署者在 config.txt 修改後重啟套用。
+在側欄選擇「模型設定」，填寫 API Key 與模型 ID；按「儲存」會以未加密的 localStorage 存在這台電腦的瀏覽器，伺服器不保存；共用電腦請不要儲存。「參考段落數（Top K）」可以選 4 到 8，拉動後立刻生效，也會記在這個瀏覽器：越大越不容易漏掉條文，但會用掉比較多 Token。預設值和埠號由部署者在 config.txt 修改後重啟套用。
 
 ### 部署到 Hugging Face Spaces
 
@@ -312,7 +315,7 @@ python -m pip check
 | ModuleNotFoundError | 確認啟用的是此專案 .venv，再用同一個 Python 執行 `python -m pip install -r requirements.txt`。 |
 | config.txt 不存在 | 可直接用預設帳密 `admin` / `admin`，或執行 `python setup_admin.py` 設定；確認檔名不是 config.txt.txt。 |
 | 舊版明文密碼 | 執行 `python setup_admin.py --migrate`，再重啟；或執行 setup_admin.py 重設為新密碼。 |
-| config 格式錯誤 | 使用 KEY=value、移除重複 / 未知欄位；密碼雜湊請由 setup_admin.py 產生；TOP_K 1–20，PORT 1024–65535。 |
+| config 格式錯誤 | 使用 KEY=value、移除重複 / 未知欄位；密碼雜湊請由 setup_admin.py 產生；TOP_K 4–8，PORT 1024–65535。 |
 | Port 7860 被占用 | 在 config 設 `PORT=7861` 後重啟，或 PowerShell 設 `$env:PORT="7861"` 再啟動；開 terminal 印出的 URL。 |
 | Gemini API Key invalid | 從 AI Studio 檢查 Key、專案與 API 限制，移除貼上時的空白，確認模型存取權限，替換 UI 的 Key；不要放 config。 |
 | Gemini quota exceeded | 等待配額恢復，減少頻率，檢查 AI Studio / Google 專案配額和帳單；快速內容仍可使用。 |

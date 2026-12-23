@@ -51,12 +51,12 @@ class ChatController:
     def __init__(self, rag: RAGService):
         self.rag = rag
 
-    def send(self, question, key, model, history):
+    def send(self, question, key, model, top_k, history):
         """邊寫邊顯示。history 寫完才存，中途失敗就還原對話並把問題放回輸入框。"""
         history = list(history or [])
         result = None
         try:
-            for result in self.rag.answer_stream(question, key, model):
+            for result in self.rag.answer_stream(question, key, model, top_k):
                 shown = history + [{"role": "user", "content": question},
                                    {"role": "assistant", "content": result.answer or THINKING}]
                 yield shown, gr.skip(), "" if not result.answer else gr.skip(), ""
@@ -79,7 +79,7 @@ class ChatController:
         return history, history, ""
 
 
-def build_chat_tab(rag: RAGService, key, model, quick_state):
+def build_chat_tab(rag: RAGService, key, model, top_k, quick_state):
     controller = ChatController(rag)
     history = gr.State([])
     page_header("對話", "閱讀知識庫，或根據文件內容提問。", "comments")
@@ -105,7 +105,7 @@ def build_chat_tab(rag: RAGService, key, model, quick_state):
     with gr.Row(equal_height=False, elem_classes=["chat-composer"]):
         question = gr.Textbox(label="問題", placeholder="輸入問題，按 Enter 傳送", scale=5)
         send = gr.Button("傳送", variant="primary", scale=1, elem_classes=["fa-button", "icon-send"])
-    inputs = [question, key, model, history]
+    inputs = [question, key, model, top_k, history]
     outputs = [chatbot, history, question, status]
     # Gradio session state/components, never global credentials or history.
     # 按鈕和 Enter 共用一個事件，回答途中再送出會被忽略，不會蓋掉正在寫的回答

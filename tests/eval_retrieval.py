@@ -10,7 +10,7 @@ from services.document_service import DocumentService
 from settings import DOCUMENTS_DIR, ROOT
 
 FILES = {"G": "gym_contract.md", "I": "insurance_policy.md"}
-KS = (1, 3, 4, 5, 8)
+KS = (1, 3, 4, 5, 6, 7, 8)
 DIGITS = "一二三四五六七八九"
 
 
