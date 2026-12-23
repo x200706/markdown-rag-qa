@@ -68,7 +68,7 @@ UI 不直接做檔案 I/O、BM25 計算或 Gemini 呼叫。`app.py` 只負責組
 
 | 路徑 | 負責內容 |
 | --- | --- |
-| `app.py` | 組裝服務、Sidebar 與三個內容區、僅綁定 127.0.0.1 |
+| `app.py` | 組裝服務、Sidebar 與三個內容區；本機僅綁定 127.0.0.1 |
 | `ui/theme.py` / `ui/styles.css` | 深淺色與主題色、Noto 字體、Font Awesome CDN、間距與 Hover 動畫 |
 | `ui/components.py` | 共用頁面標題與圖標 |
 | `settings.py` | 根目錄、預設模型、快速內容設定檔路徑 |
@@ -220,6 +220,10 @@ Sources **列出實際送入模型的檢索候選片段**，不代表模型逐�
 
 在側欄選擇「模型設定」，填寫 API Key 與模型 ID；按「儲存」會以未加密的 localStorage 存在這台電腦的瀏覽器，伺服器不保存；共用電腦請不要儲存。此頁不放部署資訊。Top K、埠號等由部署者在 config.txt 修改後重啟套用。
 
+### 部署到 Hugging Face Spaces
+
+推到 GitHub 的 `master` 後，GitHub Actions 會先跑測試，再同步到 [Space](https://huggingface.co/spaces/x200706/markdown-rag-qa)（設定在 `.github/workflows/deploy-space.yml`，需要 repo secret `HF_TOKEN`）。Space 用 CPU 即可，不需要 GPU。在網頁上新增的文件，Space 重新啟動後會消失。
+
 ### 公開 Demo 時鎖住示範文件
 
 在 Hugging Face Spaces 上執行時，`settings.py` 的 `DEMO_DOCUMENTS` 三份文件不能修改或刪除，其他文件不受影響。本機不會鎖；部署到別處可設環境變數 `PROTECT_DEMO_DOCUMENTS=1`。
@@ -261,7 +265,7 @@ UI 儲存會正規化 `title` 與文件內文，保留既有的簡單 metadata �
 ## Security 與 MVP 限制
 
 - **config.txt 只保存加鹽 scrypt 密碼雜湊，不保存明文密碼或解密金鑰。** 仍只適合 Local development / Demo / MVP，尚未加入 production 所需的其他認證保護。完整設計與 DB 儲存考量見 [SECURITY.md](SECURITY.md)。
-- 僅監聽 `127.0.0.1`、`share=False`，不做雲端發布。不要改為公開網路服務。
+- 本機只監聽 `127.0.0.1`、`share=False`；只有在 Hugging Face Spaces 上才對外開放，那是公開 Demo，請勿放入真實或敏感文件。
 - UI 隱藏不是授權依據：所有文件列表 / 讀取 / CRUD / 索引更新 callback 都檢查 server-side session state。API 可見性 private 只是降低暴露，並非正式 RBAC。
 - `gr.State` 保留 session 的登入與歷史；伺服器不保存 Key。重新載入頁面會重設 UI session。
 - 公開對話可以檢索所有文件；這版**沒有文件讀取權限**。管理登入僅限制修改。不要放入需按使用者隔離的文件。

@@ -83,4 +83,4 @@ def build_chat_tab(rag: RAGService, key, model, quick_state):
     # Gradio session state/components, never global credentials or history.
     # 按鈕和 Enter 共用一個事件，回答途中再送出會被忽略，不會蓋掉正在寫的回答
     gr.on([send.click, question.submit], controller.send, inputs, outputs, trigger_mode="once",
-          show_progress="hidden", api_visibility="private", concurrency_id="chat", concurrency_limit=1)
+          show_progress="hidden", api_visibility="private", concurrency_id="chat", concurrency_limit=5)

@@ -8,7 +8,7 @@ from services.errors import AppError
 from services.gemini_service import GeminiService
 from services.quick_action_service import QuickActionService
 from services.rag_service import RAGService
-from settings import CONFIG_PATH, DEFAULT_MODEL, DOCUMENTS_DIR, PROTECTED_DOCUMENTS, QUICK_ACTIONS_PATH
+from settings import CONFIG_PATH, DEFAULT_MODEL, DOCUMENTS_DIR, PROTECTED_DOCUMENTS, QUICK_ACTIONS_PATH, SERVER_NAME
 from ui.chat_tab import build_chat_tab
 from ui.documents_tab import build_documents_tab
 from ui.settings_view import build_settings_view
@@ -78,7 +78,7 @@ if __name__ == "__main__":
     try:
         demo, port = create_app()
         demo.queue(max_size=32).launch(
-            server_name="127.0.0.1", server_port=port,
+            server_name=SERVER_NAME, server_port=port, ssr_mode=False,
             share=False, show_error=False, theme=build_theme(), css=CSS, head=HEAD, js=THEME_JS, footer_links=[],
             favicon_path=str(FAVICON_PATH),
             blocked_paths=[str(CONFIG_PATH), str(DOCUMENTS_DIR), str(QUICK_ACTIONS_PATH)],
