@@ -323,3 +323,9 @@ python -m pip check
 - 更多管理頁面與 Multi-page UI：留待未來；MVP 目前用原生 Sidebar 在同一頁切換內容，不使用 routing。
 
 目前未實作 Vector、Embedding、RRF、Database、Agent、LangChain、LlamaIndex、Docker、OAuth 或正式 RBAC。
+
+## 授權
+
+程式採用 [MIT License](LICENSE)。
+
+分頁圖示 `ui/favicon.svg` 改自 [Font Awesome Free](https://fontawesome.com) 的 book-open（改過顏色），採用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，不在 MIT 範圍內。

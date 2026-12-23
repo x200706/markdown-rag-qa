@@ -22,6 +22,7 @@ sdk_version: {gradio}
 python_version: '3.12'
 app_file: app.py
 pinned: false
+license: mit
 short_description: 對 Markdown 文件發問，回答附出處
 ---
 
