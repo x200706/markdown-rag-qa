@@ -1,14 +1,17 @@
-"""產生要放到 Hugging Face Space 的檔案：python tools/build_space.py <輸出資料夾>
+"""把已 commit 的程式推到 Hugging Face Space：python tools/deploy_space.py
 
-只複製 git 已 commit 的檔案，不含截圖；README 改用 GitHub 上的圖並加上 Space 設定。上傳指令見 README。
+需要先登入一次（hf auth login）。只上傳 git 已 commit 的檔案，不含截圖；README 改用 GitHub 上的圖並加上 Space 設定。
 """
 import io
 import subprocess
-import sys
 import tarfile
+import tempfile
 from pathlib import Path
 
+from huggingface_hub import HfApi
+
 ROOT = Path(__file__).resolve().parents[1]
+SPACE = "x200706/markdown-rag-qa"
 GITHUB = "https://github.com/x200706/markdown-rag-qa"
 RAW = "https://raw.githubusercontent.com/x200706/markdown-rag-qa/master/"
 SKIP = ("screenshots/", "tools/")
@@ -32,8 +35,6 @@ short_description: 對 Markdown 文件發問，回答附出處
 
 
 def build(target: Path) -> None:
-    if target.exists() and any(target.iterdir()):
-        raise SystemExit("輸出資料夾必須是空的。")
     archive = subprocess.run(["git", "archive", "HEAD"], cwd=ROOT, check=True, capture_output=True).stdout
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
         for member in tar.getmembers():
@@ -48,5 +49,15 @@ def build(target: Path) -> None:
     readme.write_text(HEADER.format(gradio=gradio, github=GITHUB) + text, encoding="utf-8", newline="\n")
 
 
+def main() -> None:
+    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
+    with tempfile.TemporaryDirectory() as folder:
+        build(Path(folder))
+        # delete_patterns：Space 上多出來的舊檔一起刪掉，保持和 repo 一致
+        HfApi().upload_folder(repo_id=SPACE, repo_type="space", folder_path=folder, delete_patterns="*",
+                              commit_message=f"同步自 GitHub {commit}")
+    print(f"已推到 https://huggingface.co/spaces/{SPACE}（{commit}）")
+
+
 if __name__ == "__main__":
-    build(Path(sys.argv[1]).resolve())
+    main()

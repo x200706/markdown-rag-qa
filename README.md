@@ -222,14 +222,13 @@ Sources **列出實際送入模型的檢索候選片段**，不代表模型逐�
 
 ### 部署到 Hugging Face Spaces
 
-先登入一次（`.venv\Scripts\hf auth login`），之後每次 commit 完執行下面兩行，就會更新 [Space](https://huggingface.co/spaces/x200706/markdown-rag-qa)：
+先登入一次（`.venv\Scripts\hf auth login`），之後每次 commit 完執行這行，就會更新 [Space](https://huggingface.co/spaces/x200706/markdown-rag-qa)：
 
 ```powershell
-.venv\Scripts\python tools\build_space.py space_build
-.venv\Scripts\hf upload x200706/markdown-rag-qa space_build . --repo-type space --delete "*"
+.venv\Scripts\python tools\deploy_space.py
 ```
 
-`space_build` 是暫存資料夾，再次執行前要先刪掉。Space 用 CPU 即可，不需要 GPU。在網頁上新增的文件，Space 重新啟動後會消失。
+免費帳號的 Gradio Space 只能選 ZeroGPU，但程式本身用不到 GPU。在網頁上新增的文件，Space 重新啟動後會消失。
 
 ### 公開 Demo 時鎖住示範文件
 

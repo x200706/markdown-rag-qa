@@ -6,4 +6,3 @@ venv/
 *.log
 .tmp/
 quick_actions.json
-space_build/
