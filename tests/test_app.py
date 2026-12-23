@@ -143,13 +143,13 @@ class AppTests(unittest.TestCase):
         with self.assertRaises(AppError):
             AuthService(None, "設定缺失").authenticate("a", "b")
         valid = f"ADMIN_USERNAME=a\nADMIN_PASSWORD_HASH={self.test_password_hash}\n"
-        for text in ["bad line", "ADMIN_USERNAME=admin", valid + "TOP_K=5", valid + "TOP_K=8", valid + "PORT=no", valid + "ADMIN_USERNAME=b", valid + "API_KEY=no"]:
+        for text in ["bad line", "ADMIN_USERNAME=admin", valid + "TOP_K=0", valid + "PORT=no", valid + "ADMIN_USERNAME=b", valid + "API_KEY=no"]:
             path.write_text(text, encoding="utf-8")
             with self.assertRaises(AppError):
                 ConfigService(path).load()
-        path.write_text(f"ADMIN_USERNAME=管理員\nADMIN_PASSWORD_HASH={hash_password('p=a')}\nGEMINI_MODEL=models/example\nTOP_K=4", encoding="utf-8")
+        path.write_text(f"ADMIN_USERNAME=管理員\nADMIN_PASSWORD_HASH={hash_password('p=a')}\nGEMINI_MODEL=models/example\nTOP_K=2", encoding="utf-8")
         cfg = ConfigService(path).load()
-        self.assertEqual(cfg.top_k, 4)
+        self.assertEqual(cfg.top_k, 2)
         self.assertTrue(AuthService(cfg).authenticate("管理員", "p=a"))
 
     def test_rag_sources_and_prompt(self):
@@ -176,9 +176,9 @@ class AppTests(unittest.TestCase):
         self.assertIn("直接閱讀內容", result[0][-1]["content"])
         self.llm.generate_stream.assert_not_called()
         self.assertIn("不存在", chat.quick("常見問題", "faq.md", [])[2])
-        self.assertIn("請先輸入", list(chat.send("test", "", "model", 6, []))[-1][3])
+        self.assertIn("請先輸入", list(chat.send("test", "", "model", []))[-1][3])
         # Controller never stores mutable per-user history or credentials.
-        self.assertEqual(list(chat.send("test", "", "model", 6, []))[-1][0], [])
+        self.assertEqual(list(chat.send("test", "", "model", []))[-1][0], [])
         self.assertEqual(chat.__dict__.keys(), {"rag"})
 
     def test_gemini_retries_only_when_busy(self):
@@ -198,22 +198,16 @@ class AppTests(unittest.TestCase):
                     gemini_text()
                 self.assertEqual(call.call_count, 1)
 
-    def test_top_k_is_chosen_per_question(self):
-        seen = []
-        original = self.retriever.retrieve
-        with patch.object(self.retriever, "retrieve", side_effect=lambda q, k: seen.append(k) or original(q, k)):
+    def test_default_top_k(self):
+        with patch.object(self.retriever, "retrieve", wraps=self.retriever.retrieve) as retrieve:
             self.rag.answer("病假需要什麼", "key", "model")
-            self.rag.answer("病假需要什麼", "key", "model", 4)
-            for bad in (5, 8, 4.5, "6"):
-                with self.assertRaises(AppError):
-                    self.rag.answer("病假需要什麼", "key", "model", bad)
-        self.assertEqual(seen, [6, 4])
+        retrieve.assert_called_once_with("病假需要什麼", 6)
 
     def test_chat_streams_and_restores_on_failure(self):
         self.seed()
         chat = ChatController(self.rag)
         old = [{"role": "user", "content": "舊問題"}]
-        steps = list(chat.send("病假需要什麼", "key", "model", 6, old))
+        steps = list(chat.send("病假需要什麼", "key", "model", old))
         self.assertIn("思考中", steps[0][0][-1]["content"])
         self.assertEqual(steps[1][0][-1]["content"], "病假需要")
         self.assertEqual(steps[-1][1][-1]["metadata"]["title"], "Sources（點擊展開）")
@@ -223,7 +217,7 @@ class AppTests(unittest.TestCase):
             yield "寫到一半"
             raise AppError("斷線")
         self.llm.generate_stream.side_effect = broken
-        last = list(chat.send("病假需要什麼", "key", "model", 6, old))[-1]
+        last = list(chat.send("病假需要什麼", "key", "model", old))[-1]
         self.assertEqual(last[:3], (old, old, "病假需要什麼"))
         self.assertIn("斷線", last[3])
 

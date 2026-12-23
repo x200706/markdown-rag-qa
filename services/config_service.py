@@ -4,7 +4,7 @@ import os
 import tempfile
 from services.errors import AppError
 from services.password_service import hash_password, validate_password_hash
-from settings import DEFAULT_MODEL, DEFAULT_TOP_K, TOP_K_CHOICES
+from settings import DEFAULT_MODEL, DEFAULT_TOP_K
 
 
 # 還沒設定過管理員時的預設帳密（Demo 用）；執行 setup_admin.py 設定後就不再有效
@@ -36,7 +36,7 @@ class ConfigService:
                      ADMIN_PASSWORD_HASH="")
         try:
             top_k, port = int(probe.get("TOP_K", DEFAULT_TOP_K)), int(probe.get("PORT", "7860"))
-            if top_k not in TOP_K_CHOICES or not 1024 <= port <= 65535:
+            if not 1 <= top_k <= 20 or not 1024 <= port <= 65535:
                 raise ValueError
         except ValueError:
             raise AppError("管理員設定無法初始化，請檢查 config.txt。") from None
@@ -83,10 +83,10 @@ class ConfigService:
         validate_password_hash(values["ADMIN_PASSWORD_HASH"])
         try:
             top_k, port = int(values.get("TOP_K", DEFAULT_TOP_K)), int(values.get("PORT", "7860"))
-            if top_k not in TOP_K_CHOICES or not 1024 <= port <= 65535:
+            if not 1 <= top_k <= 20 or not 1024 <= port <= 65535:
                 raise ValueError
         except ValueError:
-            raise AppError(f"TOP_K 只能是 {' 或 '.join(map(str, TOP_K_CHOICES))}；PORT 必須介於 1024–65535。") from None
+            raise AppError("TOP_K 必須介於 1–20；PORT 必須介於 1024–65535。") from None
         return Config(values["ADMIN_USERNAME"], values["ADMIN_PASSWORD_HASH"], values.get("GEMINI_MODEL", DEFAULT_MODEL), top_k, port)
 
     def load(self) -> Config:

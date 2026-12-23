@@ -6,7 +6,9 @@ import re
 from pathlib import Path
 from retrieval.bm25 import BM25Retriever
 from retrieval.chunker import chunk_document
+from models.chunk import Source
 from services.document_service import DocumentService
+from services.rag_service import RAGService
 from settings import DOCUMENTS_DIR, ROOT
 
 FILES = {"G": "gym_contract.md", "I": "insurance_policy.md"}
@@ -54,7 +56,9 @@ def evaluate() -> tuple[list[dict], int, int]:
         ranked = [(c.file, clause_of(c)) for c in retriever.retrieve(item["question"], len(chunks))]
         ranks = {clause: next((i for i, hit in enumerate(ranked, 1) if hit == (item["file"], clause)), None)
                  for clause in sorted(item["gold"], key=DIGITS.index)}
-        rows.append({**item, "ranks": ranks})
+        lengths = {k: len(RAGService.build_prompt(item["question"], tuple(
+            Source(i, c) for i, c in enumerate(retriever.retrieve(item["question"], k), 1)))) for k in KS}
+        rows.append({**item, "ranks": ranks, "lengths": lengths})
     return rows, len(chunks), len(documents)
 
 
@@ -66,13 +70,19 @@ def metrics(rows: list[dict], k: int) -> tuple[float, float, float]:
             sum(f == t for f, t in zip(found, total)) / n)
 
 
+def extra(rows: list[dict], k: int) -> float:
+    """平均每題有幾段是答題用不到的。"""
+    return sum(k - sum(rank is not None and rank <= k for rank in r["ranks"].values()) for r in rows) / len(rows)
+
+
 def mrr(rows: list[dict]) -> float:
     return sum(1 / min(ranks) if (ranks := [x for x in r["ranks"].values() if x]) else 0 for r in rows) / len(rows)
 
 
 def summary_table(rows: list[dict]) -> str:
-    lines = ["| K | Hit@K | Recall@K | 全中率@K |", "|---:|---:|---:|---:|"]
-    lines += [f"| {k} | " + " | ".join(f"{value:.1%}" for value in metrics(rows, k)) + " |" for k in KS]
+    lines = ["| K | Hit@K | Recall@K | 全中率@K | 多餘段落 | 提示詞平均字數 |", "|---:|---:|---:|---:|---:|---:|"]
+    lines += [f"| {k} | " + " | ".join(f"{value:.1%}" for value in metrics(rows, k))
+              + f" | {extra(rows, k):.1f} | {sum(r['lengths'][k] for r in rows) / len(rows):,.0f} |" for k in KS]
     return "\n".join(lines)
 
 
@@ -98,7 +108,9 @@ def report(rows: list[dict], chunk_count: int, document_count: int) -> str:
 - 知識庫：{document_count} 份文件、{chunk_count} 個段落
 - 題目：[黃金問答集](tests/golden_qa.md) 中有標註條文的 {len(rows)} 題；文件沒寫答案的題目不列入
 
-### 檢索指標
+### 消融實驗：Top K 要設多少
+
+只改 Top K，其他都不變。採用 **6**：條文剛好全部找齊；7 和 8 的指標沒有再變好，只多了用不到的段落和 Token。
 
 MRR：**{mrr(rows):.3f}**
 
@@ -107,6 +119,8 @@ MRR：**{mrr(rows):.3f}**
 - **Hit@K**：前 K 段裡至少有一條正確條文的題目比例。
 - **Recall@K**：每題需要的條文有幾成出現在前 K 段，再取各題平均。
 - **全中率@K**：需要的條文全部出現在前 K 段的題目比例。跨條文的計算題要全中才有機會答對。
+- **多餘段落**：平均每題有幾段是答題用不到的。
+- **提示詞平均字數**：送給模型的完整提示詞字數，用來估計 Token 用量，不是實際的 Token 數。
 - **MRR**：第一條正確條文排名的倒數，取各題平均；1 代表每題都排第一。
 
 很多題需要 2 到 4 條條文，只看 1 段不可能全找到，所以 Recall@1 的理論上限是 {ceiling:.1%}。

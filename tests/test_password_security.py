@@ -72,9 +72,9 @@ class PasswordSecurityTests(unittest.TestCase):
             self.assertEqual(self.path.read_text(encoding="utf-8"), body)
 
     def test_default_credentials_keep_other_settings(self):
-        self.path.write_text("ADMIN_USERNAME=admin\nADMIN_PASSWORD_HASH=\nGEMINI_MODEL=test-model\nTOP_K=4\n", encoding="utf-8")
+        self.path.write_text("ADMIN_USERNAME=admin\nADMIN_PASSWORD_HASH=\nGEMINI_MODEL=test-model\nTOP_K=7\n", encoding="utf-8")
         config = self.service.load_or_default()
-        self.assertEqual((config.model, config.top_k), ("test-model", 4))
+        self.assertEqual((config.model, config.top_k), ("test-model", 7))
 
     def test_setup_validation_does_not_write(self):
         for username, password in [("", self.password), ("bad\nUSER", self.password), ("admin", "short"), ("admin", "x" * 1025)]:
@@ -83,13 +83,13 @@ class PasswordSecurityTests(unittest.TestCase):
             self.assertFalse(self.path.exists())
 
     def test_legacy_migration_preserves_credentials_and_settings(self):
-        self.path.write_text("ADMIN_USERNAME=old-admin\nADMIN_PASSWORD=legacy=secret\nGEMINI_MODEL=models/custom\nTOP_K=4\nPORT=7888\n", encoding="utf-8")
+        self.path.write_text("ADMIN_USERNAME=old-admin\nADMIN_PASSWORD=legacy=secret\nGEMINI_MODEL=models/custom\nTOP_K=7\nPORT=7888\n", encoding="utf-8")
         with self.assertRaisesRegex(AppError, "--migrate"):
             self.service.load()
         self.assertTrue(self.service.migrate_legacy_password())
         config = self.service.load()
         self.assertTrue(AuthService(config).authenticate("old-admin", "legacy=secret"))
-        self.assertEqual((config.model, config.top_k, config.port), ("models/custom", 4, 7888))
+        self.assertEqual((config.model, config.top_k, config.port), ("models/custom", 7, 7888))
         self.assertNotIn("legacy=secret", self.path.read_text(encoding="utf-8"))
         self.assertEqual(list(self.path.parent.iterdir()), [self.path])
         saved = self.path.read_bytes()

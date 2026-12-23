@@ -7,7 +7,7 @@ from retrieval.chunker import chunk_document
 from services.document_service import DocumentService
 from services.gemini_service import GeminiService
 from services.errors import AppError
-from settings import DEFAULT_TOP_K, TOP_K_CHOICES
+from settings import DEFAULT_TOP_K
 
 
 class RAGService:
@@ -44,22 +44,19 @@ class RAGService:
             f"Question JSON:\n{json.dumps(query, ensure_ascii=False)}"
         )
 
-    def answer(self, query: str, api_key: str, model: str, top_k: int | None = None) -> RAGResult:
-        *_, result = self.answer_stream(query, api_key, model, top_k)
+    def answer(self, query: str, api_key: str, model: str) -> RAGResult:
+        *_, result = self.answer_stream(query, api_key, model)
         return result
 
-    def answer_stream(self, query: str, api_key: str, model: str, top_k: int | None = None) -> Iterator[RAGResult]:
-        """先吐出空白回答（檢索完成、等模型），之後每次吐出到目前為止的回答。top_k 沒給就用預設值。"""
-        top_k = self.top_k if top_k is None else top_k
-        if top_k not in TOP_K_CHOICES:  # 畫面有限制，伺服器端仍要檢查
-            raise AppError(f"參考段落數只能選 {' 或 '.join(map(str, TOP_K_CHOICES))}。")
+    def answer_stream(self, query: str, api_key: str, model: str) -> Iterator[RAGResult]:
+        """先吐出空白回答（檢索完成、等模型），之後每次吐出到目前為止的回答。"""
         if not api_key.strip():
             raise AppError("請先輸入 Gemini API Key，請至「模型設定」填寫。")
         if not query.strip():
             raise AppError("請輸入問題。")
         if len(query) > 8000:
             raise AppError("問題過長，請縮短至 8000 字以內。")
-        chunks = self.retriever.retrieve(query, top_k)
+        chunks = self.retriever.retrieve(query, self.top_k)
         if not chunks:
             yield RAGResult("資料不足：找不到相關文件內容，請換個關鍵字或新增文件。")
             return

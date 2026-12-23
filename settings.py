@@ -15,6 +15,6 @@ DEMO_DOCUMENTS = ("credit.md", "gym_contract.md", "insurance_policy.md")
 PROTECTED_DOCUMENTS = DEMO_DOCUMENTS if ON_SPACES or os.environ.get("PROTECT_DEMO_DOCUMENTS") == "1" else ()
 # 公開 Demo 還沒設定快速內容時，先放示範文件，讓訪客知道可以問什麼；本機預設不放
 DEFAULT_QUICK_ACTIONS = PROTECTED_DOCUMENTS
-# 每次提問交給模型的段落數；使用者可在「模型設定」調整，config.txt 的 TOP_K 是預設值
-TOP_K_CHOICES, DEFAULT_TOP_K = (4, 6), 6
+# 每次提問交給模型的段落數；為什麼是 6 見 EVALUATION.md 的消融實驗
+DEFAULT_TOP_K = 6
 DEFAULT_MODEL = "models/gemma-4-26b-a4b-it"
