@@ -44,7 +44,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe app.py
 ```
 
-打開 http://127.0.0.1:7860，到「模型設定」填 Key 後就能提問。文件管理預設帳密是 `admin` / `admin`，只適合本機試用。macOS / Linux 與管理員設定見 [Installation](#installation)。
+打開 <http://127.0.0.1:7860>，到「模型設定」填 Key 後就能提問。文件管理預設帳密是 `admin` / `admin`，只適合本機試用。macOS / Linux 與管理員設定見 [Installation](#installation)。
 
 想看程式的話，先讀[檔案指南](FILES_GUIDE.md)。
 
@@ -147,7 +147,7 @@ nano config.txt
 python app.py
 ```
 
-瀏覽器開啟 **http://127.0.0.1:7860**。深淺色在側欄切換，主題色在右下角畫板。若更改埠號，以 terminal 的 local URL 為準。停止 Server：在執行視窗按 **Ctrl+C**。離開虛擬環境：`deactivate`。
+瀏覽器開啟 <http://127.0.0.1:7860>。深淺色在側欄切換，主題色在右下角畫板。若更改埠號，以 terminal 的 local URL 為準。停止 Server：在執行視窗按 **Ctrl+C**。離開虛擬環境：`deactivate`。
 
 ## Configuration
 
