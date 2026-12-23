@@ -143,13 +143,13 @@ class AppTests(unittest.TestCase):
         with self.assertRaises(AppError):
             AuthService(None, "設定缺失").authenticate("a", "b")
         valid = f"ADMIN_USERNAME=a\nADMIN_PASSWORD_HASH={self.test_password_hash}\n"
-        for text in ["bad line", "ADMIN_USERNAME=admin", valid + "TOP_K=3", valid + "TOP_K=9", valid + "PORT=no", valid + "ADMIN_USERNAME=b", valid + "API_KEY=no"]:
+        for text in ["bad line", "ADMIN_USERNAME=admin", valid + "TOP_K=5", valid + "TOP_K=8", valid + "PORT=no", valid + "ADMIN_USERNAME=b", valid + "API_KEY=no"]:
             path.write_text(text, encoding="utf-8")
             with self.assertRaises(AppError):
                 ConfigService(path).load()
-        path.write_text(f"ADMIN_USERNAME=管理員\nADMIN_PASSWORD_HASH={hash_password('p=a')}\nGEMINI_MODEL=models/example\nTOP_K=5", encoding="utf-8")
+        path.write_text(f"ADMIN_USERNAME=管理員\nADMIN_PASSWORD_HASH={hash_password('p=a')}\nGEMINI_MODEL=models/example\nTOP_K=4", encoding="utf-8")
         cfg = ConfigService(path).load()
-        self.assertEqual(cfg.top_k, 5)
+        self.assertEqual(cfg.top_k, 4)
         self.assertTrue(AuthService(cfg).authenticate("管理員", "p=a"))
 
     def test_rag_sources_and_prompt(self):
@@ -203,11 +203,11 @@ class AppTests(unittest.TestCase):
         original = self.retriever.retrieve
         with patch.object(self.retriever, "retrieve", side_effect=lambda q, k: seen.append(k) or original(q, k)):
             self.rag.answer("病假需要什麼", "key", "model")
-            self.rag.answer("病假需要什麼", "key", "model", 8)
-            for bad in (3, 9, 4.5, "6"):
+            self.rag.answer("病假需要什麼", "key", "model", 4)
+            for bad in (5, 8, 4.5, "6"):
                 with self.assertRaises(AppError):
                     self.rag.answer("病假需要什麼", "key", "model", bad)
-        self.assertEqual(seen, [6, 8])
+        self.assertEqual(seen, [6, 4])
 
     def test_chat_streams_and_restores_on_failure(self):
         self.seed()

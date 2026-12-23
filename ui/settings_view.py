@@ -1,7 +1,7 @@
 import json
 from types import SimpleNamespace
 import gradio as gr
-from settings import TOP_K_MAX, TOP_K_MIN
+from settings import TOP_K_CHOICES
 from ui.components import page_header
 
 STORAGE_KEY = "kb-gemini"
@@ -31,7 +31,7 @@ def _scripts(default_model: str, default_top_k: int):
       try {{ localStorage.removeItem({name}); }} catch (e) {{ return ['', {default}, bad('清除失敗。')]; }}
       return ['', {default}, ok('已清除這台瀏覽器存的 Key。')];
     }}"""
-    # 段落數不是機密，拉動就記住，不用按儲存；選回預設時不記，之後預設改了才會跟著換
+    # 段落數不是機密，選了就記住，不用按儲存；選回預設時不記，之後預設改了才會跟著換
     remember = f"""(k) => {{
       try {{
         if (k === {default_top_k}) localStorage.removeItem('{TOP_K_KEY}');
@@ -42,7 +42,7 @@ def _scripts(default_model: str, default_top_k: int):
       let k = {default_top_k};
       try {{
         const stored = Number(localStorage.getItem('{TOP_K_KEY}'));
-        if (Number.isInteger(stored) && stored >= {TOP_K_MIN} && stored <= {TOP_K_MAX}) k = stored;
+        if ({json.dumps(TOP_K_CHOICES)}.includes(stored)) k = stored;
         const saved = JSON.parse(localStorage.getItem({name}) || '{{}}');
         return [saved.key || '', saved.model || {default}, k];
       }} catch (e) {{ return ['', {default}, k]; }}
@@ -55,8 +55,8 @@ def build_settings_view(default_model: str, default_top_k: int):
     page_header("模型設定", "設定回答問題用的 Gemini API Key 與模型（Gemma 也用同一把 Key）。", "sliders")
     key = gr.Textbox(label="Gemini API Key", type="password", placeholder="輸入你的 API Key")
     model = gr.Textbox(label="模型 ID", value=default_model, info="預設用 Gemma；也可以填 AI Studio 列出的其他模型，例如 gemini-flash-latest。")
-    top_k = gr.Slider(TOP_K_MIN, TOP_K_MAX, value=default_top_k, step=1, label="參考段落數（Top K）", buttons=[],
-                      info="每次提問交給模型幾段文件。選越大越不容易漏掉條文，但會用掉比較多 Token。")
+    top_k = gr.Radio([(f"{k} 段", k) for k in TOP_K_CHOICES], value=default_top_k, label="參考段落數（Top K）",
+                     info="每次提問交給模型幾段文件。選 6 比較不容易漏掉條文，但會比 4 用掉更多 Token。")
     gr.HTML('<span class="save-hint">問答速率與 Google API 層級有關：免費層級的請求額度較低，忙線時也可能要等比較久。</span>')
     with gr.Row():
         save_key = gr.Button("儲存", variant="primary", scale=0, min_width=110, elem_classes=["fa-button", "icon-save"])
