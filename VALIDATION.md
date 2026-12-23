@@ -1,5 +1,14 @@
 # 驗證紀錄
 
+較早的紀錄保留當時的狀況，畫面和限制可能已經改變。
+
+## 2026-12-23 改版與 Gemma 實測
+
+- 用真的 API Key 與 `models/gemma-4-26b-a4b-it` 測完黃金問答集 19 題：對 15、半對 1、錯 3。結果見 [EVALUATION.md](EVALUATION.md)。
+- 自動測試 29 個全部通過，包含忙線重試、逾時不重試、邊寫邊顯示、Demo 文件鎖定。
+- 瀏覽器確認：對話頁在 1145×889、1568×711、375×812 都沒有整頁捲軸；文件管理的新增、編輯、刪除；Key 儲存後重新載入會帶入。
+- 尚未驗證：Hugging Face Spaces 部署、macOS / Linux。
+
 ## 2026-10-04 淺色 UI 更新
 
 - 後續精簡：Key / 模型只保留在設定頁；移除首頁清除按鈕與下方重複 Sources，來源只在對話內展開。Top K / Port 與部署說明移回 README，不顯示在設定頁。
@@ -14,7 +23,7 @@
 - 外觀整理到 ui/theme.py、ui/styles.css、ui/components.py；新增 FILES_GUIDE.md。
 - compileall 成功；21 個既有測試全數通過（11.3 秒），仍有既有 Gradio event loop ResourceWarning。
 - 在隔離測試 server 7862 實際檢查對話、文件管理登入與設定頁；瀏覽器確認 Font Awesome / Noto 已載入、button box-shadow 為 none，聊天區與側欄背景為淺色。
-- 測試使用暫存文件與測試帳密，沒有送出真正 Gemini 請求。UI 圖片見 screenshots/app-light.png。
+- 測試使用暫存文件與測試帳密，沒有送出真正 Gemini 請求。當時的截圖已由新版取代。
 
 ## 2026-10-04 密碼儲存更新
 
@@ -78,7 +87,6 @@
 - Sidebar 版再度實測 CRUD；切換頁面後登入狀態保留、登入 panel 正確隱藏。
 - 離線模擬模型回應後，原生 Chatbot Sources metadata 與下方 Accordion 顯示實際檢索的 filename、section、chunk id、片段；此測試沒有呼叫 Gemini。
 - 同時開啟第二個 Gradio session：API Key 空白、chat history 空白、模型回到預設、管理員未登入；第一個 session 仍保留自己的資料。
-- 最終正式 App 畫面截圖：`screenshots/app.png`。
 
 測試文件僅存在隔離環境，未改寫正式 documents 的三份示範文件。沒有建立正式 config.txt 或使用真實 API Key。
 

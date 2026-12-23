@@ -1,19 +1,52 @@
-# AI 知識庫
+# AI 知識庫（markdown-rag-qa）
 
-Python 3.11+ / Gradio 的本地 Markdown 知識庫 MVP。文件與 BM25 索引在本機；AI 自由問答使用 Google 官方 `google-genai` SDK，使用者在 UI 提供自己的 Gemini API Key（BYOK）。專案不提供 Key，伺服器也不保存 Key；使用者可選擇存在自己的瀏覽器。
+可以對自己的 Markdown 文件發問的網頁工具：先用 BM25 找出相關條文，再讓 Gemma 根據條文回答，並附上出處。用 Python 和 Gradio 製作，檢索部分自己實作，沒有用 LangChain 之類的框架。
 
-第一次看程式，先讀 [檔案指南](FILES_GUIDE.md)：依照你想修改的內容找檔案。
+![對話頁：問退費金額，回答列出計算過程與出處](screenshots/chat.png)
 
-## Features
+*畫面中的回答是 Gemma 對黃金問答集 G1 題的實際回答，截圖時重新播放。*
 
-- Gradio 原生 Sidebar：對話、文件管理、設定；單頁切換、可收合側欄，主內容使用全寬。
-- 深淺色切換（側欄）與八種主題色（右下角畫板），選擇記在瀏覽器；按鈕無陰影，保留 Hover 動畫；Font Awesome 與 Noto Sans TC 由 CDN 載入，離線時保留文字及系統黑體。
-- 快速內容直接讀 Markdown，不經 LLM 或檢索；由管理員在「文件管理」勾選。
-- Markdown Create / Read / Update / Delete，附預覽、刪除確認。
-- 管理員登入 / 登出，敏感狀態隔離於目前 Gradio session。
-- 中文及英文 BM25 RAG，Top K 可設定，無向量資料庫。
-- Gemini BYOK 及可自訂模型 ID；回答邊寫邊顯示。問答速率與 Google API 層級有關。
-- Citation 編號與 Sources 由檢索到的 Chunk 產生，支援可展開閱讀。
+## 特色
+
+- **回答附出處**：來源由程式依檢索結果產生，模型不能自己編；文件沒寫的會說資料不足。
+- **檢索自己實作**：依標題切段加 BM25，支援中英文，不需要向量資料庫。
+- **邊寫邊顯示**：Google 忙線時自動重試，等太久會說明原因。
+- **網頁上管理文件**：左邊寫 Markdown、右邊即時預覽，儲存後立刻可以問。
+- **自備 API Key**：Key 可以存在自己的瀏覽器，伺服器不保存。
+- **介面**：深淺色模式、八種主題色、可自訂的快速內容按鈕。
+
+| 左右對照編輯 | 深色模式與主題色 |
+|---|---|
+| ![文件編輯器](screenshots/editor.png) | ![深色模式與扇形選色](screenshots/dark.png) |
+
+## 評估結果
+
+用自編的[黃金問答集](tests/golden_qa.md)測試：19 題，出自虛構的健身房合約和保險條款，專挑跨條文計算、邊界值和「文件沒寫」的題目。
+
+| 項目 | 結果（Top K = 4） |
+|---|---|
+| Gemma 回答 | 19 題中對 15 題、半對 1 題、錯 3 題 |
+| 檢索 Recall@4 | 90.2%（17 題有標註條文） |
+| 需要的條文全部找到 | 70.6%；Top K = 8 時為 100% |
+| MRR | 1.000 |
+
+沒答對的 4 題都是檢索漏了條文，沒有出現算術錯誤。題目少又是自編的，不代表真實文件上的表現。各題回答、指標定義與限制見 [EVALUATION.md](EVALUATION.md)。
+
+## 快速開始
+
+需要 Python 3.11 以上，以及自己的 [Google AI Studio](https://aistudio.google.com/) API Key（只看文件不用 Key）。
+
+```powershell
+git clone https://github.com/x200706/markdown-rag-qa.git
+cd markdown-rag-qa
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe app.py
+```
+
+打開 http://127.0.0.1:7860，到「模型設定」填 Key 後就能提問。文件管理預設帳密是 `admin` / `admin`，只適合本機試用。macOS / Linux 與管理員設定見 [Installation](#installation)。
+
+想看程式的話，先讀[檔案指南](FILES_GUIDE.md)。
 
 ## Architecture
 
@@ -49,7 +82,7 @@ UI 不直接做檔案 I/O、BM25 計算或 Gemini 呼叫。`app.py` 只負責組
 | `services/auth_service.py` | 帳密驗證、管理操作的授權檢查 |
 | `services/password_service.py` | scrypt 加鹽雜湊、格式與成本驗證 |
 | `setup_admin.py` | 本機 terminal 隱藏輸入設定密碼、遷移舊設定 |
-| `services/gemini_service.py` | 每次請求建立及關閉官方 client、友善錯誤 |
+| `services/gemini_service.py` | 呼叫模型並邊寫邊回傳、忙線重試、時間上限、友善錯誤 |
 | `services/rag_service.py` | 重建索引、檢索、prompt、回答、Sources |
 | `services/errors.py` | 可安全顯示的 AppError |
 | `ui/chat_tab.py` | 對話、Quick Actions、session history、可展開來源 |
@@ -57,7 +90,8 @@ UI 不直接做檔案 I/O、BM25 計算或 Gemini 呼叫。`app.py` 只負責組
 | `ui/settings_view.py` | API Key 與模型 ID；儲存、清除、帶入都在瀏覽器（localStorage） |
 | `documents/gym_contract.md` / `insurance_policy.md` | 虛構示範合約與保單 |
 | `tests/golden_qa.md` | 黃金問答集（標準答案，不要放進 documents/） |
-| `tests/test_app.py` | 服務、安全、錯誤處理及 UI 組裝測試 |
+| `tests/eval_retrieval.py` / `tests/llm_results.md` | 計算檢索指標、產生 EVALUATION.md；Gemma 實測紀錄 |
+| `tests/test_app.py` | 服務、安全、錯誤處理、重試與邊寫邊顯示、UI 組裝測試 |
 | `tests/test_password_security.py` | 雜湊、初始化、重設、遷移與失敗保護測試 |
 | `tests/serve_fixture.py` | 臨時文件、測試帳密、離線模擬模型的 UI 測試環境 |
 | `requirements.txt` | 已驗證的直接依賴版本 |
@@ -65,12 +99,12 @@ UI 不直接做檔案 I/O、BM25 計算或 Gemini 呼叫。`app.py` 只負責組
 
 ## Installation
 
-以下以本專案 `D:\LiveDocument` 為 Windows 範例。下載到其他位置時，請更換 `cd` 的路徑。需要 Python 3.11 以上。
+需要 Python 3.11 以上。以下指令都在專案資料夾裡執行。
 
 ### Windows / PowerShell
 
 ```powershell
-cd D:\LiveDocument
+cd markdown-rag-qa
 python --version
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
@@ -102,7 +136,7 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
 ### macOS / Linux
 
 ```bash
-cd /path/to/project
+cd markdown-rag-qa
 python3 --version
 python3 -m venv .venv
 source .venv/bin/activate
@@ -134,7 +168,7 @@ PORT=7860
 ### 從舊版明文設定遷移
 
 ```powershell
-cd D:\LiveDocument
+cd markdown-rag-qa
 .\.venv\Scripts\python.exe setup_admin.py --migrate
 ```
 
@@ -152,35 +186,35 @@ config 不存在或尚未填密碼雜湊時，使用預設帳密 `admin` / `admi
 2. 在 **模型 ID** 填入此 Key 可使用、支援文字 generateContent 的模型。
 3. 預設 `models/gemma-4-26b-a4b-it`；可以在 config 的 `GEMINI_MODEL` 設定預設值，或在 UI 暫時改選。
 4. `models/...` 形式也會原樣傳給 SDK。能不能用取決於你的 Key 有沒有權限，請以 AI Studio 當下列出的模型 ID 為準。
-5. SDK 用法是 `from google import genai`，`genai.Client(api_key=...).models.generate_content(model=..., contents=...)`，沒有使用舊版 `google.generativeai` 或 `GenerativeModel`。
+5. SDK 用法是 `from google import genai`，`genai.Client(api_key=...).models.generate_content_stream(model=..., contents=...)`，沒有使用舊版 `google.generativeai` 或 `GenerativeModel`。
 
 官方參考：[Google Gen AI Python SDK](https://github.com/googleapis/python-genai)、[Generate Content API](https://ai.google.dev/api/generate-content)、[AI Studio](https://aistudio.google.com/)。模型可用性與收費由 Google 管理。
 
-Key 不寫檔、不存 config、不存 Markdown、不 hard-code、不記錄錯誤原文。Key 僅從目前 UI session 傳給這次呼叫的 client；每次呼叫後關閉 client。可自行刪除設定頁 Key 欄位內容，或關閉 / 重新載入頁面建立新 session。未使用 BrowserState / localStorage。不同 session 不共用 Key、登入狀態或對話。
+伺服器不把 Key 寫進檔案或設定，也不記錄錯誤原文。每次提問時，Key 會從瀏覽器經過執行本程式的伺服器送到 Google，用完就關閉連線。只有按「儲存」才會存在自己瀏覽器的 localStorage（未加密），按「清除已儲存的 Key」即可移除。不同 session 不共用 Key、登入狀態或對話。
 
 **Local-first 不表示 LLM 離線**：AI 問答會把問題及檢索片段傳給 Google，Quick Actions 與文件管理則不需要 Gemini。
 
 ## 操作：對話
 
-1. 在側欄選擇「對話」。無 Key 時先點「使用說明」、「常見問題」、「聯絡資訊」試讀文件。
-2. 若要問 AI，先到「模型設定」填 Key 及模型 ID，再回到對話。
-3. 輸入「病假超過三日需要什麼證明？」並按「傳送」或 Enter。
+1. 在側欄選擇「對話」。管理員有設定快速內容時，不用 Key 就能點按鈕閱讀文件。
+2. 若要問 AI，先到「模型設定」填 Key，再回到對話。
+3. 輸入問題，例如「年繳型用滿 6 個月後退會可以退多少？」，按「傳送」或 Enter。Gemma 會先思考，通常要半分鐘到一分鐘。
 4. 回答可能含 `[1]` 等來源編號。Sources 只在該回答後的原生 Chatbot 可展開區塊顯示；手機可點擊閱讀，不依賴 hover。
 5. 重新載入頁面會建立新的 session；首頁不設額外清除按鈕。
 
 每個自然語言問題是獨立檢索：歷史目前只供 UI 閱讀，不送給模型，因此請在追問中寫明主題。檢索無結果時直接提示資料不足，不消耗模型請求。
 
-Sources **列出實際送入模型的檢索候選片段**，不代表模型逐一使用了所有片段。filename、section、chunk id 和編號由程式固定產生；模型只可引用這些編號，越界數字標記会被移除。來源 metadata 的正確性不等於答案每個事實都經語意驗證，仍需閱讀原文確認。
+Sources **列出實際送入模型的檢索候選片段**，不代表模型逐一使用了所有片段。filename、section、chunk id 和編號由程式固定產生；模型只可引用這些編號，越界數字標記會被移除。來源 metadata 的正確性不等於答案每個事實都經語意驗證，仍需閱讀原文確認。
 
 ## 操作：文件管理
 
 1. 在側欄選擇「文件管理」。沒設定過就用 `admin` / `admin` 登入，否則用 setup_admin.py 設定的帳密。錯誤帳密只會顯示「帳號或密碼錯誤」。
-2. **新增文件**：填文件名稱、包含 `.md` 的 Filename（如 `rules.md`）、Markdown，按「儲存」。
-3. **讀取 / 編輯**：從「選擇文件」選一份，按「讀取 / 編輯」，改內容後儲存。編輯時 Filename 固定，避免意外更名。
-4. **刪除**：選文件，按「刪除」，核對檔名並勾選確認，再按「確認刪除」。無回收桶，請自行備份重要文件。
-5. 按「取消」不寫入檔案；按「登出」清除 session 登入、編輯及選取資料。
+2. **新增文件**：按 ＋，填文件名稱、包含 `.md` 的 Filename（如 `rules.md`）和 Markdown，按「儲存」。
+3. **編輯**：按文件右邊的鉛筆，左邊改內容、右邊即時預覽，再按「儲存」。「返回列表」不會寫入檔案。
+4. **刪除**：按垃圾桶，勾選確認後按「確認刪除」。無回收桶，請自行備份重要文件。
+5. 按「登出」清除 session 登入與編輯資料。
 6. UI CRUD 成功後**自動重建整個 BM25 index，不需重啟**。不同 session 共用文件與索引，各自保留對話。
-7. 若用外部編輯器修改 documents/，需登入後按「重新讀取文件 / 重建索引」，或重新啟動。第一版沒有檔案 watcher。
+7. 若用外部編輯器修改 documents/，需登入後按列表上方的重新整理圖示，或重新啟動。第一版沒有檔案 watcher。
 
 ## 操作：模型設定
 
@@ -229,7 +263,7 @@ UI 儲存會正規化 `title` 與文件內文，保留既有的簡單 metadata �
 - **config.txt 只保存加鹽 scrypt 密碼雜湊，不保存明文密碼或解密金鑰。** 仍只適合 Local development / Demo / MVP，尚未加入 production 所需的其他認證保護。完整設計與 DB 儲存考量見 [SECURITY.md](SECURITY.md)。
 - 僅監聽 `127.0.0.1`、`share=False`，不做雲端發布。不要改為公開網路服務。
 - UI 隱藏不是授權依據：所有文件列表 / 讀取 / CRUD / 索引更新 callback 都檢查 server-side session state。API 可見性 private 只是降低暴露，並非正式 RBAC。
-- `gr.State` 保留 session 的登入與歷史；Key 是 session 專用 password Textbox。共享服務不保留 Key、使用者登入狀態或歷史。重新載入頁面會重設 UI session。
+- `gr.State` 保留 session 的登入與歷史；伺服器不保存 Key。重新載入頁面會重設 UI session。
 - 公開對話可以檢索所有文件；這版**沒有文件讀取權限**。管理登入僅限制修改。不要放入需按使用者隔離的文件。
 - 沒有帳號註冊、登入限速、正式 RBAC、持久 session 或多人衝突偵測。多人同時編輯採後儲存者覆蓋。
 - 文件更新用同目錄暫存檔與原子 replace；服務鎖與索引快照支援單一 App process。不要讓多個 App process 同時管理同一 documents/。
@@ -237,28 +271,6 @@ UI 儲存會正規化 `title` 與文件內文，保留既有的簡單 metadata �
 - Markdown 顯示啟用 Gradio HTML sanitization，prompt 將文件視為不可信資料，但無法保證完全防止 prompt injection 或模型幻覺。
 - config 與 documents 目錄被列入 Gradio blocked_paths，沒有直接提供文件下載端點。
 - 請勿啟用 SDK / HTTP debug logging 或自行列印 callback payload，以免第三方日誌記錄 Key。
-
-## 檢索評估
-
-用自編的[黃金問答集](tests/golden_qa.md)評估 BM25 能不能找到答題需要的條文：17 題、3 份 Demo 文件、41 個段落，MRR 1.000。這裡只評估檢索，不評估 LLM 的回答。
-
-| K | Hit@K | Recall@K | 全中率@K |
-|---:|---:|---:|---:|
-| 1 | 100.0% | 57.8% | 29.4% |
-| 3 | 100.0% | 85.8% | 64.7% |
-| 4 | 100.0% | 90.2% | 70.6% |
-| 5 | 100.0% | 95.6% | 88.2% |
-| 8 | 100.0% | 100.0% | 100.0% |
-
-很多題需要 2 到 4 條條文，所以 Recall@1 的理論上限就是 57.8%。全中率是需要的條文全部找到的題目比例。目前預設 Top K 為 4。指標定義、各題排名與限制見 [EVALUATION.md](EVALUATION.md)。
-
-用 Gemma 實測全部 19 題（Top K = 4）：**對 15 題、半對 1 題、錯 3 題**。沒答對的 4 題都是檢索漏了條文，沒有出現算術錯誤；各題回答見 [EVALUATION.md](EVALUATION.md)。
-
-重新計算檢索指標（不需要 API Key）：
-
-```powershell
-.\.venv\Scripts\python.exe -X utf8 -m tests.eval_retrieval
-```
 
 ## Tests / validation
 
@@ -270,7 +282,13 @@ python -m pip check
 
 測試在臨時資料夾運行，不修改示範文件；Gemini 使用 mock，不需要也不要求真實 API Key。測試覆蓋 CRUD、自動 rebuild、中文 / 英文 BM25、標題切段、來源 metadata、帳密驗證、未登入存取拒絕、config 缺失及錯誤、路徑攻擊、文件 I/O 錯誤、無 Key、Gemini 狀態碼及 Key 脫敏、UI 組裝。
 
-環境驗證與 UI 實測結果另見 `VALIDATION.md`。真正模型品質、此 Key 可用模型與真實 Gemini request 須由使用者提供 Key 後試用；沒有聲稱已測試成功。
+重新計算檢索指標（不需要 API Key，會更新 `EVALUATION.md`）：
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 -m tests.eval_retrieval
+```
+
+用真的 Gemma 測試的結果見 [EVALUATION.md](EVALUATION.md)，開發過程的驗證紀錄見 [VALIDATION.md](VALIDATION.md)。
 
 `python -m tests.serve_fixture` 可啟動 7861 埠的拋棄式 UI 測試環境（帳號 `ui-tester`、密碼 `local-demo-only`）。該環境的模型回應明確標示離線 UI 測試，不會呼叫 Google；請勿將它當作真正 RAG 品質測試。按 Ctrl+C 結束會清理臨時資料。正常使用請執行 `python app.py`。
 
