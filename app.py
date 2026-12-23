@@ -6,24 +6,26 @@ from services.config_service import ConfigService
 from services.document_service import DocumentService
 from services.errors import AppError
 from services.gemini_service import GeminiService
+from services.quick_action_service import QuickActionService
 from services.rag_service import RAGService
-from settings import CONFIG_PATH, DEFAULT_MODEL, DOCUMENTS_DIR
+from settings import CONFIG_PATH, DEFAULT_MODEL, DOCUMENTS_DIR, PROTECTED_DOCUMENTS, QUICK_ACTIONS_PATH
 from ui.chat_tab import build_chat_tab
 from ui.documents_tab import build_documents_tab
 from ui.settings_view import build_settings_view
-from ui.theme import CSS, HEAD, build_theme
+from ui.theme import CSS, FAVICON_PATH, HEAD, THEME_JS, build_theme, palette_html
 
 
 def create_app():
     config, config_error = None, ""
     config_service = ConfigService(CONFIG_PATH)
     try:
-        config = config_service.load()
+        config = config_service.load_or_default()
     except AppError as error:
         config_error = str(error)
-    documents = DocumentService(DOCUMENTS_DIR)
+    documents = DocumentService(DOCUMENTS_DIR, PROTECTED_DOCUMENTS)
     rag = RAGService(documents, BM25Retriever(), GeminiService(), config.top_k if config else 4)
-    auth = AuthService(config, config_error, config_service)
+    auth = AuthService(config, config_error)
+    quick = QuickActionService(QUICK_ACTIONS_PATH, documents)
     default_model = config.model if config else DEFAULT_MODEL
     try:
         port = int(os.environ.get("PORT", config.port if config else 7860))
@@ -37,14 +39,21 @@ def create_app():
                     '<div><div class="brand-name">AI 知識庫</div><div class="brand-caption">本地 Markdown 知識庫</div></div></div>')
             chat_navigation = gr.Button("對話", variant="primary", elem_classes=["nav-item", "fa-button", "icon-chat"])
             document_navigation = gr.Button("文件管理", elem_classes=["nav-item", "fa-button", "icon-documents"])
-            settings_navigation = gr.Button("設定", elem_classes=["nav-item", "fa-button", "icon-settings"])
-        # Build settings components once; their values belong to each session.
-        with gr.Column(visible=False) as settings_view:
-            key, model = build_settings_view(default_model)
-        with gr.Column(visible=True) as chat_view:
-            build_chat_tab(rag, key, model)
+            settings_navigation = gr.Button("模型設定", elem_classes=["nav-item", "fa-button", "icon-settings"])
+            # 深淺色切換：點擊由 THEME_JS 在瀏覽器處理，不經過伺服器
+            gr.Button("☀ 淺色模式", size="sm", elem_id="theme-btn")
+        # 右下角畫板：點開展開扇形選主題色（position: fixed，放哪裡都一樣）
+        gr.HTML(palette_html(), elem_id="palette-host", padding=False)
+        quick_state = gr.State([])  # 對話頁快速內容 [(按鈕文字, 檔名)]，每個 session 載入時讀最新設定
+        # 三個頁面只會顯示一個；AI 回答的聲明只放在對話頁
         with gr.Column(visible=False) as documents_view:
-            authenticated, login_panel, management, refresh_login, login_outputs = build_documents_tab(documents, auth, rag)
+            authenticated, login_panel, management = build_documents_tab(documents, auth, rag, quick, quick_state)
+        with gr.Column(visible=False) as settings_view:
+            settings = build_settings_view(default_model)
+        with gr.Column(visible=True, elem_id="chat-view") as chat_view:
+            build_chat_tab(rag, settings.key, settings.model, quick_state)
+            gr.HTML('<footer class="disclaimer"><i class="fa-solid fa-circle-info" aria-hidden="true"></i>'
+                    'AI 回答由大型語言模型產生，可能理解錯誤或算錯數字；重要資訊請以原始文件核實。</footer>', padding=False)
 
         for page, button in [("chat", chat_navigation), ("documents", document_navigation), ("settings", settings_navigation)]:
             def navigate(logged_in, target=page):
@@ -59,9 +68,8 @@ def create_app():
                          [chat_view, documents_view, settings_view, login_panel, management,
                           chat_navigation, document_navigation, settings_navigation],
                          api_visibility="private", concurrency_id="documents")
-        document_navigation.click(refresh_login, outputs=login_outputs,
-                                  api_visibility="private", concurrency_id="documents")
-        demo.load(refresh_login, outputs=login_outputs, api_visibility="private", concurrency_id="documents")
+        demo.load(None, None, [settings.key, settings.model], js=settings.restore_js, api_visibility="private")
+        demo.load(quick.items, outputs=[quick_state], api_visibility="private")
     return demo, port
 
 
@@ -71,8 +79,9 @@ if __name__ == "__main__":
         demo, port = create_app()
         demo.queue(max_size=32).launch(
             server_name="127.0.0.1", server_port=port,
-            share=False, show_error=False, theme=build_theme(), css=CSS, head=HEAD, footer_links=[],
-            blocked_paths=[str(CONFIG_PATH), str(DOCUMENTS_DIR)],
+            share=False, show_error=False, theme=build_theme(), css=CSS, head=HEAD, js=THEME_JS, footer_links=[],
+            favicon_path=str(FAVICON_PATH),
+            blocked_paths=[str(CONFIG_PATH), str(DOCUMENTS_DIR), str(QUICK_ACTIONS_PATH)],
         )
     except AppError as error:
         print(str(error))

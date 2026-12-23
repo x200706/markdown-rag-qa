@@ -5,3 +5,4 @@ __pycache__/
 venv/
 *.log
 .tmp/
+quick_actions.json

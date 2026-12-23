@@ -1,11 +1,5 @@
-:root { color-scheme: light; }
-.gradio-container, .gradio-container.dark, .gradio-container .dark {
-    --background-fill-primary: #ffffff;
-    --background-fill-secondary: #edf4f9;
-    --error-background-fill: #fff5f5;
-    --error-text-color: #8a2525;
-}
-body, .gradio-container { background: #f5f8fb !important; }
+/* 顏色一律用變數：Gradio 主題變數，加上 ui/theme.py 產生的 --kb-*（深淺色與主題色會自動跟著換） */
+body, .gradio-container { background: var(--body-background-fill) !important; }
 .gradio-container { max-width: none !important; width: 100% !important; }
 .gradio-container, .gradio-container button, .gradio-container input,
 .gradio-container textarea, .gradio-container select, .gradio-container .prose {
@@ -13,38 +7,140 @@ body, .gradio-container { background: #f5f8fb !important; }
 }
 .gradio-container * { box-shadow: none !important; text-shadow: none !important; }
 .gradio-container button { transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease; }
-.chat-composer { align-items: center !important; }
-.chat-composer > button { align-self: center !important; }
-/* Gradio adds its clear control separately from Chatbot.buttons. */
-#knowledge-chatbot .top-panel { display: none !important; }
-.gradio-container button:focus-visible { outline: 2px solid #286694; outline-offset: 3px; }
+.gradio-container button:focus-visible { outline: 2px solid var(--kb-accent); outline-offset: 3px; }
 .gradio-container input:focus-visible, .gradio-container textarea:focus-visible {
-    outline: 2px solid #62a4dd; outline-offset: 1px;
+    outline: 2px solid var(--kb-btn); outline-offset: 1px;
 }
-#app-sidebar { background: #ffffff !important; border-right: 1px solid #d2e0eb; }
-.brand { display: flex; align-items: center; gap: 12px; margin: 8px 0 24px; }
-.brand-icon { color: #286694; font-size: 22px; }
-.brand-name { color: #343434; font-size: 19px; font-weight: 600; }
-.brand-caption { margin-top: 4px; color: #5d6b78; font-size: 12px; }
+
+/* ---- 側欄 */
+#app-sidebar { background: var(--kb-panel) !important; border-right: 1px solid var(--kb-border); }
+.brand { display: flex; align-items: center; gap: 12px; margin: 8px 0 16px; }
+.brand-icon { color: var(--kb-accent); font-size: 22px; }
+.brand-name { color: var(--body-text-color); font-size: 19px; font-weight: 600; }
+.brand-caption { margin-top: 4px; color: var(--kb-muted); font-size: 12px; }
 .nav-item { justify-content: flex-start !important; min-height: 46px; padding-left: 18px !important; }
+/* ---- 側欄的深淺色切換（在「設定」下面） */
+#theme-btn { margin-top: 18px; white-space: nowrap; border-radius: 999px !important; }
+
+/* ---- 右下角畫板 + 扇形主題色 */
+#palette-host { padding: 0 !important; border: 0 !important; background: none !important;
+    min-height: 0 !important; height: 0; overflow: visible !important; }
+.fan { --fan-size: 52px; position: fixed; z-index: 1000;
+    right: calc(22px + env(safe-area-inset-right, 0px)); bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+    width: var(--fan-size); height: var(--fan-size); }
+.fan-toggle { position: absolute; inset: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+    background: var(--kb-panel); color: var(--kb-accent); border: 1px solid var(--kb-border); padding: 0;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .16) !important; transition: transform 260ms ease, background-color 160ms; }
+.fan-toggle:hover { background: var(--kb-sel); }
+.fan.open .fan-toggle { transform: rotate(-30deg); }
+.fan-items { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.fan-item { --d: 30px; position: absolute; left: calc(var(--d) / -2); top: calc(var(--d) / -2);
+    width: var(--d); height: var(--d); min-width: 0; padding: 0; margin: 0; border-radius: 50%; cursor: pointer;
+    background: var(--sw) !important; border: 3px solid var(--kb-panel);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .18) !important;
+    transform: translate(0, 0) scale(.3); opacity: 0; pointer-events: none;
+    transition: transform 260ms cubic-bezier(.3, 1.35, .5, 1) calc(var(--i) * 25ms), opacity 160ms calc(var(--i) * 25ms); }
+.fan.open .fan-item { transform: translate(var(--x), var(--y)) scale(1); opacity: 1; pointer-events: auto; }
+.fan.open .fan-item:hover { transform: translate(var(--x), var(--y)) scale(1.15); }
+.fan-item[aria-checked="true"] { outline: 2px solid var(--body-text-color); outline-offset: 1px; }
+.fan-item:focus-visible, .fan-toggle:focus-visible { outline: 2px solid var(--kb-accent) !important; outline-offset: 2px; }
+/* 頁面底部留空間，免得畫板蓋住最後一行 */
+.gradio-container { padding-bottom: 72px !important; }
+
+/* ---- Font Awesome 圖示按鈕 */
 .fa-button::before, .fa-button button::before {
     font-family: "Font Awesome 6 Free"; font-weight: 900; font-style: normal;
     display: inline-block; width: 1.2em; margin-right: 10px; text-align: center;
 }
-.icon-chat::before, .icon-chat button::before { content: "\f075" / ""; }
-.icon-documents::before, .icon-documents button::before { content: "\f15c" / ""; }
-.icon-settings::before, .icon-settings button::before { content: "\f013" / ""; }
-.icon-send::before, .icon-send button::before { content: "\f1d8" / ""; }
-.icon-login::before, .icon-login button::before { content: "\f2f6" / ""; }
-.icon-add::before, .icon-add button::before { content: "\f067" / ""; }
-.icon-save::before, .icon-save button::before { content: "\f0c7" / ""; }
-.icon-edit::before, .icon-edit button::before { content: "\f044" / ""; }
-.icon-delete::before, .icon-delete button::before { content: "\f2ed" / ""; }
+.icon-btn::before { margin-right: 0 !important; }
+.icon-chat::before { content: "\f075" / ""; }
+.icon-documents::before { content: "\f15c" / ""; }
+.icon-settings::before { content: "\f013" / ""; }
+.icon-send::before { content: "\f1d8" / ""; }
+.icon-login::before { content: "\f2f6" / ""; }
+.icon-logout::before { content: "\f2f5" / ""; }
+.icon-add::before { content: "\2b" / "新增"; }
+.icon-save::before { content: "\f0c7" / ""; }
+.icon-edit::before { content: "\f303" / "編輯"; }
+.icon-delete::before { content: "\f2ed" / "刪除"; }
+.icon-refresh::before { content: "\f2f1" / "重新整理"; }
+
+/* ---- 頁首、頁尾 */
 .page-header { margin: 6px 0 18px; }
-.page-header h1 { display: flex; align-items: center; gap: 12px; color: #343434; font-size: 26px; font-weight: 600; margin: 0 0 8px; }
-.page-header h1 i { color: #286694; font-size: 23px; }
-.page-header p { color: #5d6b78; font-size: 14px; line-height: 1.7; margin: 0; }
-.sidebar-note { margin-top: 28px; color: #5d6b78; font-size: 12px; line-height: 1.8; }
+.page-header h1 { display: flex; align-items: center; gap: 12px; color: var(--body-text-color); font-size: 26px; font-weight: 600; margin: 0 0 8px; }
+.page-header h1 i { color: var(--kb-accent); font-size: 23px; }
+.page-header p { color: var(--kb-muted); font-size: 14px; line-height: 1.7; margin: 0; }
+.disclaimer { margin: 28px 0 4px; padding-top: 14px; border-top: 1px solid var(--kb-border);
+    color: var(--kb-muted); font-size: 12.5px; line-height: 1.7; text-align: center; }
+.disclaimer i { color: var(--kb-accent); margin-right: 6px; }
+
+/* ---- 對話 */
+.chat-composer { align-items: center !important; }
+.chat-composer > button { align-self: center !important; }
+#knowledge-chatbot .top-panel { display: none !important; }
+/* 只留對話內容自己的捲軸：訊息裡的絕對定位元素會撐高外層，多出第二條捲軸和空白 */
+#knowledge-chatbot { overflow: hidden !important; }
+#knowledge-chatbot .bubble-wrap { position: relative; }
+/* 對話頁剛好一個視窗高：聊天框填滿剩下的空間，只有它能捲。視窗太矮時聊天框保留 200px，頁面才會捲 */
+.gradio-container:has(#chat-view:not(.hide)) { height: 100vh; height: 100dvh; min-height: 0 !important; padding-bottom: 0 !important; }
+.gradio-container:has(#chat-view:not(.hide)) :is(.main, .wrap.sidebar-parent, main.contain, main.contain > .column, #chat-view) {
+    flex: 1 1 auto !important; min-height: 0 !important; }
+.gradio-container:has(#chat-view:not(.hide)) .main { padding-bottom: 10px !important; }
+.gradio-container:has(#chat-view:not(.hide)) main.contain > .column { flex-wrap: nowrap !important; }
+#chat-view { flex-wrap: nowrap !important; }
+#chat-view > * { flex: 0 0 auto !important; }
+#chat-view > #knowledge-chatbot { flex: 1 1 0 !important; height: auto !important; min-height: 200px !important; }
+.gradio-container:has(#chat-view:not(.hide)) .disclaimer { margin-top: 4px; padding: 12px 64px 0; }
+.quick-row { align-items: center !important; flex-wrap: wrap !important; gap: 8px !important; }
+.quick-row > * { flex: 0 0 auto !important; width: auto !important; min-width: 0 !important; }
+.quick-row button { white-space: nowrap; max-width: 100%; }
+.quick-label { color: var(--kb-muted); font-size: 13px; font-weight: 500; white-space: nowrap; }
+
+/* ---- 文件管理：blog 後台風格列表 */
+.doc-list { border: 1px solid var(--kb-border); border-radius: 12px; background: var(--kb-panel);
+    padding: 6px 14px 10px !important; gap: 0 !important; }
+.doc-toolbar { align-items: center !important; padding: 8px 0 10px; border-bottom: 1px solid var(--kb-border); gap: 8px !important; }
+.doc-list-title { font-size: 16px; font-weight: 600; color: var(--body-text-color); }
+.doc-toolbar, .doc-row { flex-wrap: nowrap !important; }
+.doc-toolbar > *, .doc-row > * { flex: 0 0 auto !important; width: auto !important; min-width: 0 !important; }
+.doc-toolbar > :first-child, .doc-row > :first-child { flex: 1 1 auto !important; min-width: 0 !important; }
+.doc-toolbar button { white-space: nowrap; }
+.doc-row { align-items: center !important; padding: 10px 4px; border-bottom: 1px solid var(--kb-border);
+    gap: 6px !important; border-radius: 8px; transition: background-color 120ms ease; }
+.doc-row:last-child { border-bottom: 0; }
+.doc-row:hover { background: var(--kb-sel); }
+.doc-title { font-size: 15px; font-weight: 500; color: var(--body-text-color);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-file { font-size: 12px; color: var(--kb-muted); font-family: Consolas, monospace; margin-top: 2px; }
+.doc-locked { color: var(--kb-muted); font-size: 12.5px; white-space: nowrap; }
+.doc-locked i { margin-right: 6px; }
+.doc-empty { padding: 28px 0; text-align: center; color: var(--kb-muted); }
+.icon-btn { width: 36px !important; min-width: 36px !important; height: 36px; padding: 0 !important;
+    justify-content: center !important; border-radius: 8px !important; }
+.doc-row .icon-btn { background: transparent !important; border-color: transparent !important; color: var(--kb-muted); }
+.doc-row .icon-btn:hover { background: var(--kb-panel) !important; border-color: var(--kb-border) !important; color: var(--kb-accent); }
+.doc-row .icon-btn.danger:hover { color: var(--kb-err); }
+.delete-panel { margin-top: 12px; }
+
+.quick-settings { margin-top: 14px; padding-top: 16px; border-top: 1px solid var(--kb-border); gap: 10px !important; }
+
+/* 編輯器：左右並排，兩邊同高、各自捲動 */
+.editor-split > div { flex: 1 1 0 !important; }
+#md-source textarea { font-family: Consolas, "Noto Sans TC", monospace !important; font-size: 14px; line-height: 1.7; }
+#md-preview { overflow: auto; }
+
+/* ---- 儲存狀態 */
+.save-hint { color: var(--kb-muted); font-size: 13px; }
+.save-ok { color: var(--kb-ok); font-size: 13.5px; font-weight: 500; }
+/* 錯誤訊息一律桃紅字，不跟著主題色變 */
+.error-text, .save-error { color: #D6156C !important; font-weight: 500; }
+.dark .error-text, .dark .save-error { color: #FF6FB0 !important; }
+.save-error { font-size: 13.5px; }
+
 @media (prefers-reduced-motion: reduce) {
-    .gradio-container button { transition: none !important; transform: none !important; }
+    .gradio-container button:not(.fan-item):not(.fan-toggle) { transition: none !important; transform: none !important; }
+    .fan-item, .fan-toggle { transition: none !important; }
 }
+
+/* 沒有外框的 Markdown（標題、狀態文字）內容會比框高 1px，不要因此跑出小捲軸 */
+.gradio-container .block.hide-container:not(#md-preview):has(> div .prose) { overflow: visible !important; }

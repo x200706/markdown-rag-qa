@@ -1,18 +1,18 @@
 # AI 知識庫
 
-Python 3.11+ / Gradio 的本地 Markdown 知識庫 MVP。文件與 BM25 索引在本機；AI 自由問答使用 Google 官方 `google-genai` SDK，使用者在 UI 提供自己的 Gemini API Key（BYOK）。專案不提供 Key，也不存 Key。
+Python 3.11+ / Gradio 的本地 Markdown 知識庫 MVP。文件與 BM25 索引在本機；AI 自由問答使用 Google 官方 `google-genai` SDK，使用者在 UI 提供自己的 Gemini API Key（BYOK）。專案不提供 Key，伺服器也不保存 Key；使用者可選擇存在自己的瀏覽器。
 
 第一次看程式，先讀 [檔案指南](FILES_GUIDE.md)：依照你想修改的內容找檔案。
 
 ## Features
 
 - Gradio 原生 Sidebar：對話、文件管理、設定；單頁切換、可收合側欄，主內容使用全寬。
-- 淺色介面使用灰 / 藍 / 白配色；按鈕無陰影，保留 Hover 動畫；Font Awesome 與 Noto Sans TC 由 CDN 載入，離線時保留文字及系統黑體。
-- 快速內容直接讀 Markdown，不經 LLM 或檢索。
+- 深淺色切換（側欄）與八種主題色（右下角畫板），選擇記在瀏覽器；按鈕無陰影，保留 Hover 動畫；Font Awesome 與 Noto Sans TC 由 CDN 載入，離線時保留文字及系統黑體。
+- 快速內容直接讀 Markdown，不經 LLM 或檢索；由管理員在「文件管理」勾選。
 - Markdown Create / Read / Update / Delete，附預覽、刪除確認。
 - 管理員登入 / 登出，敏感狀態隔離於目前 Gradio session。
 - 中文及英文 BM25 RAG，Top K 可設定，無向量資料庫。
-- Gemini BYOK 及可自訂模型 ID。
+- Gemini BYOK 及可自訂模型 ID；回答邊寫邊顯示。問答速率與 Google API 層級有關。
 - Citation 編號與 Sources 由檢索到的 Chunk 產生，支援可展開閱讀。
 
 ## Architecture
@@ -36,9 +36,10 @@ UI 不直接做檔案 I/O、BM25 計算或 Gemini 呼叫。`app.py` 只負責組
 | 路徑 | 負責內容 |
 | --- | --- |
 | `app.py` | 組裝服務、Sidebar 與三個內容區、僅綁定 127.0.0.1 |
-| `ui/theme.py` / `ui/styles.css` | 淺色配色、Noto 字體、Font Awesome CDN、間距與 Hover 動畫 |
+| `ui/theme.py` / `ui/styles.css` | 深淺色與主題色、Noto 字體、Font Awesome CDN、間距與 Hover 動畫 |
 | `ui/components.py` | 共用頁面標題與圖標 |
-| `settings.py` | 根目錄、預設模型、QUICK_ACTIONS mapping |
+| `settings.py` | 根目錄、預設模型、快速內容設定檔路徑 |
+| `services/quick_action_service.py` | 讀寫 quick_actions.json（快速內容勾選的文件） |
 | `models/chunk.py` | Document、Chunk、Source、RAGResult dataclass |
 | `retrieval/chunker.py` | 標題階層切段、長段落細分、忽略程式碼內的標題 |
 | `retrieval/base.py` | 可替換的 build_index / retrieve 介面 |
@@ -53,8 +54,9 @@ UI 不直接做檔案 I/O、BM25 計算或 Gemini 呼叫。`app.py` 只負責組
 | `services/errors.py` | 可安全顯示的 AppError |
 | `ui/chat_tab.py` | 對話、Quick Actions、session history、可展開來源 |
 | `ui/documents_tab.py` | 登入、CRUD UI、每個管理入口驗證 session |
-| `ui/settings_view.py` | session 模型設定、啟動設定說明 |
-| `documents/usage.md` / `faq.md` / `contact.md` | 虛構示範文件 |
+| `ui/settings_view.py` | API Key 與模型 ID；儲存、清除、帶入都在瀏覽器（localStorage） |
+| `documents/gym_contract.md` / `insurance_policy.md` | 虛構示範合約與保單 |
+| `tests/golden_qa.md` | 黃金問答集（標準答案，不要放進 documents/） |
 | `tests/test_app.py` | 服務、安全、錯誤處理及 UI 組裝測試 |
 | `tests/test_password_security.py` | 雜湊、初始化、重設、遷移與失敗保護測試 |
 | `tests/serve_fixture.py` | 臨時文件、測試帳密、離線模擬模型的 UI 測試環境 |
@@ -81,7 +83,7 @@ python app.py
 
 第一次執行 `Copy-Item` 即可；已有 config.txt 時保留原設定。執行 `python setup_admin.py` 輸入管理員帳號與密碼（密碼輸入不顯示，至少 12 字元），再啟動 App。Notepad 僅用來改模型、Top K 或埠號，請不要填入明文密碼。
 
-也可以跳過 `setup_admin.py`，啟動後在「文件管理」首次建立管理員。此入口只在尚未設定帳號時提供；已有帳號的重設由本機工具處理。
+也可以跳過 `setup_admin.py`：沒設定過管理員時，預設帳號、密碼都是 `admin`（Demo 用），登入頁會顯示提示。執行 `setup_admin.py` 設定後，預設帳密就失效。
 
 PowerShell 若阻止 activate，可只允許目前程序執行本機腳本：
 
@@ -111,7 +113,7 @@ nano config.txt
 python app.py
 ```
 
-瀏覽器開啟 **http://127.0.0.1:7860**。介面固定使用淺色模式。若更改埠號，以 terminal 的 local URL 為準。停止 Server：在執行視窗按 **Ctrl+C**。離開虛擬環境：`deactivate`。
+瀏覽器開啟 **http://127.0.0.1:7860**。深淺色在側欄切換，主題色在右下角畫板。若更改埠號，以 terminal 的 local URL 為準。停止 Server：在執行視窗按 **Ctrl+C**。離開虛擬環境：`deactivate`。
 
 ## Configuration
 
@@ -120,7 +122,7 @@ python app.py
 ```ini
 ADMIN_USERNAME=admin
 ADMIN_PASSWORD_HASH=scrypt$131072$8$1$<salt>$<hash>
-GEMINI_MODEL=gemini-flash-latest
+GEMINI_MODEL=models/gemma-4-26b-a4b-it
 TOP_K=4
 PORT=7860
 ```
@@ -140,16 +142,16 @@ cd D:\LiveDocument
 
 App 拒絕以舊版明文欄位登入，並提示遷移；沒有明文驗證 fallback。
 
-config 不存在或尚未填密碼雜湊時，可在文件管理頁首次建立管理員，完成後立即登入，無須重啟。已有帳號時只顯示登入；格式錯誤或舊明文設定不允許由 UI 覆蓋，請由部署者修正。
+config 不存在或尚未填密碼雜湊時，使用預設帳密 `admin` / `admin`。設定檔格式錯誤或仍是舊明文密碼時不會退回預設帳密，登入會停用，請由部署者修正。
 
 也可用 `PORT` 環境變數覆寫埠號：PowerShell `$env:PORT="7861"`，macOS/Linux `PORT=7861 python app.py`。
 
 ## Gemini API Key 與模型
 
-1. 在側欄選擇「設定」，於 **Gemini API Key** password 欄位輸入自己的 AI Studio Key。
+1. 在側欄選擇「模型設定」，於 **Gemini API Key** password 欄位輸入自己的 AI Studio Key。
 2. 在 **模型 ID** 填入此 Key 可使用、支援文字 generateContent 的模型。
-3. 預設 `gemini-flash-latest`；可以在 config 的 `GEMINI_MODEL` 設定預設值，或在 UI 暫時改選。
-4. `models/...` 形式也會原樣傳給 SDK。若想使用 `models/gemma-4-26b-a4b-it`，可直接填入，但本專案未驗證此 ID 真正存在、目前可用或你的 Key 有權限；請以 AI Studio 當下列出的模型 ID 為準。
+3. 預設 `models/gemma-4-26b-a4b-it`；可以在 config 的 `GEMINI_MODEL` 設定預設值，或在 UI 暫時改選。
+4. `models/...` 形式也會原樣傳給 SDK。能不能用取決於你的 Key 有沒有權限，請以 AI Studio 當下列出的模型 ID 為準。
 5. SDK 用法是 `from google import genai`，`genai.Client(api_key=...).models.generate_content(model=..., contents=...)`，沒有使用舊版 `google.generativeai` 或 `GenerativeModel`。
 
 官方參考：[Google Gen AI Python SDK](https://github.com/googleapis/python-genai)、[Generate Content API](https://ai.google.dev/api/generate-content)、[AI Studio](https://aistudio.google.com/)。模型可用性與收費由 Google 管理。
@@ -161,7 +163,7 @@ Key 不寫檔、不存 config、不存 Markdown、不 hard-code、不記錄錯�
 ## 操作：對話
 
 1. 在側欄選擇「對話」。無 Key 時先點「使用說明」、「常見問題」、「聯絡資訊」試讀文件。
-2. 若要問 AI，先到「設定」填 Key 及模型 ID，再回到對話。
+2. 若要問 AI，先到「模型設定」填 Key 及模型 ID，再回到對話。
 3. 輸入「病假超過三日需要什麼證明？」並按「傳送」或 Enter。
 4. 回答可能含 `[1]` 等來源編號。Sources 只在該回答後的原生 Chatbot 可展開區塊顯示；手機可點擊閱讀，不依賴 hover。
 5. 重新載入頁面會建立新的 session；首頁不設額外清除按鈕。
@@ -172,7 +174,7 @@ Sources **列出實際送入模型的檢索候選片段**，不代表模型逐�
 
 ## 操作：文件管理
 
-1. 在側欄選擇「文件管理」。尚未有管理員時，填帳號、至少 12 字元密碼與確認密碼，按「建立管理員」，再登入。已有管理員時只顯示登入；也可使用 setup_admin.py 設定的帳密。錯誤帳密只會顯示「帳號或密碼錯誤」。
+1. 在側欄選擇「文件管理」。沒設定過就用 `admin` / `admin` 登入，否則用 setup_admin.py 設定的帳密。錯誤帳密只會顯示「帳號或密碼錯誤」。
 2. **新增文件**：填文件名稱、包含 `.md` 的 Filename（如 `rules.md`）、Markdown，按「儲存」。
 3. **讀取 / 編輯**：從「選擇文件」選一份，按「讀取 / 編輯」，改內容後儲存。編輯時 Filename 固定，避免意外更名。
 4. **刪除**：選文件，按「刪除」，核對檔名並勾選確認，再按「確認刪除」。無回收桶，請自行備份重要文件。
@@ -180,9 +182,13 @@ Sources **列出實際送入模型的檢索候選片段**，不代表模型逐�
 6. UI CRUD 成功後**自動重建整個 BM25 index，不需重啟**。不同 session 共用文件與索引，各自保留對話。
 7. 若用外部編輯器修改 documents/，需登入後按「重新讀取文件 / 重建索引」，或重新啟動。第一版沒有檔案 watcher。
 
-## 操作：設定
+## 操作：模型設定
 
-在側欄選擇「設定」，填寫 API Key 與模型 ID；兩者只用於目前 session 的 AI 問答。此頁不放部署資訊。Top K、埠號等由部署者在 config.txt 修改後重啟套用。
+在側欄選擇「模型設定」，填寫 API Key 與模型 ID；按「儲存」會以未加密的 localStorage 存在這台電腦的瀏覽器，伺服器不保存；共用電腦請不要儲存。此頁不放部署資訊。Top K、埠號等由部署者在 config.txt 修改後重啟套用。
+
+### 公開 Demo 時鎖住示範文件
+
+在 Hugging Face Spaces 上執行時，`settings.py` 的 `DEMO_DOCUMENTS` 三份文件不能修改或刪除，其他文件不受影響。本機不會鎖；部署到別處可設環境變數 `PROTECT_DEMO_DOCUMENTS=1`。
 
 ## Documents
 
@@ -214,20 +220,9 @@ title 優先取 metadata，再取第一個 H1，最後取檔名。Chunk 保留 i
 
 UI 儲存會正規化 `title` 與文件內文，保留既有的簡單 metadata 欄位；第一版不提供日期 metadata 編輯器，也不會自動更改日期。
 
-### 新增 Quick Action
+### 設定快速內容
 
-先透過管理 UI 新增 `rules.md`，再修改 `settings.py`：
-
-```python
-QUICK_ACTIONS = {
-    "使用說明": "usage.md",
-    "常見問題": "faq.md",
-    "聯絡資訊": "contact.md",
-    "公司規定": "rules.md",
-}
-```
-
-重新啟動 App 即會產生按鈕，不需修改 UI code。目標文件若被刪除會友善提示不存在。
+登入「文件管理」，在文件列表下方勾選要顯示的文件，按「儲存快速內容」。設定存在 `quick_actions.json`；按鈕文字使用文件名稱，刪除文件後按鈕會自動消失。
 
 ## Security 與 MVP 限制
 
@@ -242,6 +237,28 @@ QUICK_ACTIONS = {
 - Markdown 顯示啟用 Gradio HTML sanitization，prompt 將文件視為不可信資料，但無法保證完全防止 prompt injection 或模型幻覺。
 - config 與 documents 目錄被列入 Gradio blocked_paths，沒有直接提供文件下載端點。
 - 請勿啟用 SDK / HTTP debug logging 或自行列印 callback payload，以免第三方日誌記錄 Key。
+
+## 檢索評估
+
+用自編的[黃金問答集](tests/golden_qa.md)評估 BM25 能不能找到答題需要的條文：17 題、3 份 Demo 文件、41 個段落，MRR 1.000。這裡只評估檢索，不評估 LLM 的回答。
+
+| K | Hit@K | Recall@K | 全中率@K |
+|---:|---:|---:|---:|
+| 1 | 100.0% | 57.8% | 29.4% |
+| 3 | 100.0% | 85.8% | 64.7% |
+| 4 | 100.0% | 90.2% | 70.6% |
+| 5 | 100.0% | 95.6% | 88.2% |
+| 8 | 100.0% | 100.0% | 100.0% |
+
+很多題需要 2 到 4 條條文，所以 Recall@1 的理論上限就是 57.8%。全中率是需要的條文全部找到的題目比例。目前預設 Top K 為 4。指標定義、各題排名與限制見 [EVALUATION.md](EVALUATION.md)。
+
+用 Gemma 實測全部 19 題（Top K = 4）：**對 15 題、半對 1 題、錯 3 題**。沒答對的 4 題都是檢索漏了條文，沒有出現算術錯誤；各題回答見 [EVALUATION.md](EVALUATION.md)。
+
+重新計算檢索指標（不需要 API Key）：
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 -m tests.eval_retrieval
+```
 
 ## Tests / validation
 
@@ -265,7 +282,7 @@ python -m pip check
 | pip 找不到 | 使用 `python -m pip install -r requirements.txt`；若沒有 pip，執行 `python -m ensurepip --upgrade`。 |
 | PowerShell 不允許 activate | 用上方 Process 範圍 RemoteSigned，或直接執行 `.\.venv\Scripts\python.exe`，不必 activate。 |
 | ModuleNotFoundError | 確認啟用的是此專案 .venv，再用同一個 Python 執行 `python -m pip install -r requirements.txt`。 |
-| config.txt 不存在 | 在文件管理頁首次建立管理員，或由部署者執行 `python setup_admin.py`；確認檔名不是 config.txt.txt。 |
+| config.txt 不存在 | 可直接用預設帳密 `admin` / `admin`，或執行 `python setup_admin.py` 設定；確認檔名不是 config.txt.txt。 |
 | 舊版明文密碼 | 執行 `python setup_admin.py --migrate`，再重啟；或執行 setup_admin.py 重設為新密碼。 |
 | config 格式錯誤 | 使用 KEY=value、移除重複 / 未知欄位；密碼雜湊請由 setup_admin.py 產生；TOP_K 1–20，PORT 1024–65535。 |
 | Port 7860 被占用 | 在 config 設 `PORT=7861` 後重啟，或 PowerShell 設 `$env:PORT="7861"` 再啟動；開 terminal 印出的 URL。 |

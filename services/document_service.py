@@ -33,7 +33,8 @@ def parse_markdown(filename: str, raw: str) -> Document:
 
 
 class DocumentService:
-    def __init__(self, directory: Path):
+    def __init__(self, directory: Path, protected: tuple[str, ...] = ()):
+        self.protected = frozenset(name.casefold() for name in protected)
         self.directory = directory.absolute()
         self.lock = RLock()
         self.on_change: Callable[[], None] = lambda: None
@@ -118,9 +119,17 @@ class DocumentService:
                 raise AppError("文件寫入失敗，請檢查資料夾權限或磁碟空間。") from None
             self.on_change()
 
+    def is_protected(self, filename: str) -> bool:
+        return filename.casefold() in self.protected
+
+    def _require_editable(self, filename: str) -> None:
+        if self.is_protected(filename):
+            raise AppError("這是 Demo 文件，不能修改或刪除；可以按 ＋ 新增自己的文件來試。")
+
     def update_document(self, filename: str, title: str, content: str) -> None:
         with self.lock:
             path = self._path(filename)
+            self._require_editable(filename)
             if not path.is_file():
                 raise AppError("Markdown 文件不存在。")
             raw = self._raw(title, content, self.get_document(filename).raw)
@@ -143,6 +152,7 @@ class DocumentService:
     def delete_document(self, filename: str) -> None:
         with self.lock:
             path = self._path(filename)
+            self._require_editable(filename)
             try:
                 path.unlink()
             except FileNotFoundError:

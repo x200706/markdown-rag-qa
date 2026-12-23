@@ -2,6 +2,7 @@
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 from unittest.mock import patch
 import app
@@ -9,8 +10,12 @@ from services.password_service import hash_password
 
 
 class FixtureGemini:
-    def generate(self, prompt, api_key, model):
-        return "（離線 UI 測試回應）病假超過三日需要提供醫療證明。[1]"
+    def generate_stream(self, prompt, api_key, model):
+        text = "（離線 UI 測試回應）病假超過三日需要提供醫療證明。[1]"
+        time.sleep(2)
+        for end in range(4, len(text) + 4, 4):
+            time.sleep(0.2)
+            yield text[:end]
 
 
 if __name__ == "__main__":
@@ -25,8 +30,9 @@ if __name__ == "__main__":
         documents.mkdir()
         for source in app.DOCUMENTS_DIR.glob("*.md"):
             (documents / source.name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
-        with patch.object(app, "DOCUMENTS_DIR", documents), patch.object(app, "CONFIG_PATH", config), patch.object(app, "GeminiService", FixtureGemini):
+        with patch.object(app, "DOCUMENTS_DIR", documents), patch.object(app, "CONFIG_PATH", config), patch.object(app, "GeminiService", FixtureGemini), \
+                patch.object(app, "QUICK_ACTIONS_PATH", root / "quick_actions.json"):
             demo, port = app.create_app()
         demo.queue().launch(server_name="127.0.0.1", server_port=port, share=False,
-                            show_error=False, theme=app.build_theme(), css=app.CSS, head=app.HEAD, footer_links=[],
+                            show_error=False, theme=app.build_theme(), css=app.CSS, head=app.HEAD, js=app.THEME_JS, footer_links=[],
                             blocked_paths=[str(config), str(documents)])

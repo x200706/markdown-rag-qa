@@ -1,9 +1,11 @@
+import html
 import gradio as gr
 from services.auth_service import AuthService
 from services.document_service import DocumentService
+from services.quick_action_service import QuickActionService
 from services.rag_service import RAGService
 from services.errors import AppError
-from ui.components import page_header
+from ui.components import error_text, page_header
 
 
 class DocumentsController:
@@ -13,8 +15,7 @@ class DocumentsController:
 
     def listing(self, authenticated):
         self.auth.require_admin(authenticated)
-        docs = self.documents.list_documents()
-        return [[d.title, d.filename] for d in docs], [(f"{d.title} · {d.filename}", d.filename) for d in docs]
+        return [(d.title, d.filename) for d in self.documents.list_documents()]
 
     def read(self, authenticated, filename):
         self.auth.require_admin(authenticated)
@@ -39,157 +40,213 @@ class DocumentsController:
         self.documents.delete_document(target)
 
 
-def build_documents_tab(documents: DocumentService, auth: AuthService, rag: RAGService):
+# 每打一個字只在瀏覽器裡更新預覽，不經過伺服器（以前每個字都要來回一趟，游標會卡）
+PREVIEW_JS = "(body) => body"
+
+
+def build_documents_tab(documents: DocumentService, auth: AuthService, rag: RAGService,
+                        quick: QuickActionService, quick_state):
     controller = DocumentsController(documents, auth, rag)
     authenticated = gr.State(False)
     editing = gr.State("")
     delete_target = gr.State("")
-    initial_setup = auth.needs_initial_setup()
+    doc_list = gr.State([])  # [(文件名稱, 檔名), ...]，只有登入後才有內容
     page_header("文件管理", "新增、編輯與維護知識庫文件。", "file-lines")
     with gr.Column() as login_panel:
-        auth_heading = gr.Markdown("### 建立管理員帳號" if initial_setup else "### 管理員登入")
+        gr.Markdown("### 管理員登入")
+        if auth.uses_default_credentials():
+            gr.HTML('<span class="save-hint">Demo 預設帳號 <b>admin</b>、密碼 <b>admin</b></span>')
         username = gr.Textbox(label="Username")
         password = gr.Textbox(label="Password", type="password")
-        confirmation = gr.Textbox(label="確認密碼", type="password", visible=initial_setup)
-        setup_hint = gr.Markdown("請設定至少 12 個字元的密碼。", visible=initial_setup)
-        setup_button = gr.Button("建立管理員", variant="primary", visible=initial_setup, elem_classes=["fa-button", "icon-add"])
-        login_button = gr.Button("登入", variant="primary", visible=not initial_setup, elem_classes=["fa-button", "icon-login"])
-        login_status = gr.Markdown("" if initial_setup else auth.config_error)
+        login_button = gr.Button("登入", variant="primary", elem_classes=["fa-button", "icon-login"])
+        login_status = gr.Markdown(error_text(auth.config_error))
     with gr.Column(visible=False) as management:
-        with gr.Row():
-            logout = gr.Button("登出", size="sm")
-        table = gr.Dataframe(headers=["文件名稱", "Filename"], datatype=["str", "str"], interactive=False, label="文件列表")
-        selected = gr.Dropdown(label="選擇文件", choices=[], interactive=True)
-        with gr.Row():
-            refresh = gr.Button("重新整理")
-            new = gr.Button("新增文件", variant="primary", elem_classes=["fa-button", "icon-add"])
-            edit = gr.Button("讀取 / 編輯", elem_classes=["fa-button", "icon-edit"])
-            delete = gr.Button("刪除", elem_classes=["fa-button", "icon-delete"])
         status = gr.Markdown()
-        with gr.Group(visible=False) as editor:
-            title = gr.Textbox(label="文件名稱")
-            filename = gr.Textbox(label="Filename（包含 .md）", placeholder="example.md")
-            content = gr.Textbox(label="Markdown", lines=16)
-            with gr.Accordion("Markdown Preview", open=False):
-                preview = gr.Markdown(sanitize_html=True)
-            with gr.Row():
-                save = gr.Button("儲存", variant="primary", elem_classes=["fa-button", "icon-save"])
-                cancel = gr.Button("取消")
-        with gr.Group(visible=False) as delete_panel:
+        # ---- 列表：標題 + 鉛筆 / 垃圾桶，右上角加號新增
+        with gr.Column(elem_classes=["doc-list"]) as list_panel:
+            with gr.Row(elem_classes=["doc-toolbar"]):
+                gr.HTML('<div class="doc-list-title">所有文件</div>', padding=False)
+                refresh = gr.Button("", size="sm", scale=0, min_width=0, elem_classes=["icon-btn", "fa-button", "icon-refresh"],
+                                    elem_id="doc-refresh")
+                new = gr.Button("", variant="primary", size="sm", scale=0, min_width=0,
+                                elem_classes=["icon-btn", "fa-button", "icon-add"], elem_id="doc-new")
+                logout = gr.Button("登出", size="sm", scale=0, min_width=0, elem_classes=["fa-button", "icon-logout"])
+
+            @gr.render(inputs=[doc_list])
+            def document_rows(items):
+                if not items:
+                    gr.HTML('<div class="doc-empty">還沒有文件，按右上角的 ＋ 新增第一份。</div>', padding=False)
+                    return
+                for heading, name in items:
+                    with gr.Row(elem_classes=["doc-row"], equal_height=True):
+                        gr.HTML(f'<div class="doc-title">{html.escape(heading)}</div>'
+                                f'<div class="doc-file">{html.escape(name)}</div>', padding=False)
+                        if documents.is_protected(name):  # 真正的限制在 DocumentService，這裡只是不顯示按鈕
+                            gr.HTML('<span class="doc-locked"><i class="fa-solid fa-lock" aria-hidden="true"></i>'
+                                    'Demo 文件，不可修改</span>', padding=False)
+                            continue
+                        pencil = gr.Button("", size="sm", scale=0, min_width=0, key=f"edit-{name}",
+                                           elem_classes=["icon-btn", "fa-button", "icon-edit"])
+                        trash = gr.Button("", size="sm", scale=0, min_width=0, key=f"delete-{name}",
+                                          elem_classes=["icon-btn", "fa-button", "icon-delete", "danger"])
+
+                    def open_this(state, target=name):
+                        return read_document(state, target)
+
+                    def delete_this(state, target=name):
+                        return request_delete(state, target)
+
+                    pencil.click(open_this, [authenticated], editor_outputs,
+                                 api_visibility="private", concurrency_id="documents")
+                    trash.click(delete_this, [authenticated], delete_outputs,
+                                api_visibility="private", concurrency_id="documents")
+
+            # ---- 快速內容：勾選的文件會變成對話頁的快速按鈕
+            with gr.Column(elem_classes=["quick-settings"]):
+                gr.HTML('<div class="doc-list-title">快速內容</div>', padding=False)
+                quick_choices = gr.CheckboxGroup(label="要顯示成快速按鈕的文件", choices=[],
+                                                 info="按鈕文字用文件名稱；點了直接顯示整份文件，不經過 AI。")
+                save_quick = gr.Button("儲存快速內容", variant="primary", scale=0, min_width=150,
+                                       elem_classes=["fa-button", "icon-save"])
+                quick_status = gr.HTML()
+
+        # ---- 刪除確認
+        with gr.Group(visible=False, elem_classes=["delete-panel"]) as delete_panel:
             delete_note = gr.Markdown()
             confirmed = gr.Checkbox(label="我確認刪除此文件（無法復原）", value=False)
             with gr.Row():
                 confirm_delete = gr.Button("確認刪除", variant="stop")
-                cancel_delete = gr.Button("取消刪除")
+                cancel_delete = gr.Button("取消")
 
-    def listing_updates(state):
-        rows, choices = controller.listing(state)
-        return rows, gr.update(choices=choices, value=None)
+        # ---- 編輯器：左邊 Markdown、右邊預覽
+        with gr.Column(visible=False, elem_classes=["doc-editor"]) as editor:
+            editor_heading = gr.Markdown("### 新增文件")
+            with gr.Row():
+                title = gr.Textbox(label="文件名稱", scale=3)
+                filename = gr.Textbox(label="Filename（包含 .md）", placeholder="example.md", scale=2)
+            with gr.Row(equal_height=True, elem_classes=["editor-split"]):
+                with gr.Column(min_width=0):
+                    content = gr.Textbox(label="Markdown", lines=22, max_lines=22, elem_id="md-source")
+                with gr.Column(min_width=0):
+                    preview = gr.Markdown(label="預覽", show_label=True, sanitize_html=True, height=560,
+                                          container=True, elem_id="md-preview")
+            with gr.Row():
+                save = gr.Button("儲存", variant="primary", scale=0, min_width=120, elem_classes=["fa-button", "icon-save"])
+                cancel = gr.Button("返回列表", scale=0, min_width=120)
 
-    def initialize(user, pwd, repeated):
+    editor_outputs = [editing, editor_heading, title, filename, content, preview,
+                      editor, list_panel, delete_panel, status]
+    delete_outputs = [delete_target, delete_note, confirmed, delete_panel, editor, list_panel, status]
+
+    def list_for(state):
+        return controller.listing(state)
+
+    # 文件清單一變（登入、新增、改名、刪除），勾選項目和對話頁的按鈕就跟著更新
+    def sync_quick(items):
+        saved = quick.filenames()
+        return (gr.update(choices=[(f"{heading}（{name}）", name) for heading, name in items],
+                          value=[name for _, name in items if name in saved]), quick.items(), "")
+
+    doc_list.change(sync_quick, [doc_list], [quick_choices, quick_state, quick_status],
+                    api_visibility="private", concurrency_id="documents")
+
+    def save_quick_actions(state, selected):
         try:
-            auth.initialize_admin(user, pwd, repeated)
-            message = "管理員已建立，請登入。"
+            auth.require_admin(state)
+            quick.save(selected)
+            return quick.items(), '<span class="save-ok">✓ 已儲存，對話頁的快速內容已更新。</span>'
         except AppError as error:
-            message = str(error)
-        pending = auth.needs_initial_setup()
-        return ("### 建立管理員帳號" if pending else "### 管理員登入",
-                gr.update(value="", visible=pending), gr.update(visible=pending),
-                gr.update(visible=pending), gr.update(visible=not pending), "", message)
+            return gr.skip(), error_text(f"✗ {error}")
 
-    setup_button.click(initialize, [username, password, confirmation],
-                       [auth_heading, confirmation, setup_hint, setup_button, login_button, password, login_status],
-                       api_visibility="private", concurrency_id="documents")
+    save_quick.click(save_quick_actions, [authenticated, quick_choices], [quick_state, quick_status],
+                     api_visibility="private", concurrency_id="documents")
 
     def login(user, pwd):
         try:
-            ok = auth.authenticate(user, pwd)
-            if ok:
-                rows, choices = listing_updates(True)
-                return True, gr.update(visible=False), gr.update(visible=True), "", "", rows, choices
-            message = "帳號或密碼錯誤。"
+            if auth.authenticate(user, pwd):
+                return True, gr.update(visible=False), gr.update(visible=True), "", "", list_for(True)
+            message = error_text("帳號或密碼錯誤。")
         except AppError as error:
-            message = str(error)
-        return False, gr.update(visible=True), gr.update(visible=False), message, "", [], gr.update(choices=[], value=None)
+            message = error_text(error)
+        return False, gr.update(visible=True), gr.update(visible=False), message, "", []
 
-    login_button.click(login, [username, password], [authenticated, login_panel, management, login_status, password, table, selected], api_visibility="private", concurrency_id="documents")
+    login_button.click(login, [username, password], [authenticated, login_panel, management, login_status, password, doc_list],
+                       api_visibility="private", concurrency_id="documents")
 
     def do_logout():
         return (False, "", "", gr.update(visible=True), gr.update(visible=False),
-                gr.update(visible=False), gr.update(visible=False), "", "", "", "", "", "", [],
-                gr.update(choices=[], value=None), "", "", False, "")
+                gr.update(visible=False), gr.update(visible=False), gr.update(visible=True),
+                "", "", "", "", "", "", [], "", "", False, "")
 
     logout.click(do_logout, outputs=[authenticated, editing, delete_target, login_panel, management,
-                                     editor, delete_panel, username, password, title, filename, content, preview,
-                                     table, selected, status, delete_note, confirmed, login_status], api_visibility="private", concurrency_id="documents")
+                                     editor, delete_panel, list_panel, username, password, title, filename, content,
+                                     preview, doc_list, status, delete_note, confirmed, login_status],
+                 api_visibility="private", concurrency_id="documents")
 
     def new_document(state):
         try:
             auth.require_admin(state)
-            return "", "", gr.update(value="", interactive=True), "", "", gr.update(visible=True), gr.update(visible=False), ""
+            return ("", "### 新增文件", "", gr.update(value="", interactive=True), "", "",
+                    gr.update(visible=True), gr.update(visible=False), gr.update(visible=False), "")
         except AppError as error:
-            return gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(), str(error)
+            return (*[gr.skip()] * 9, error_text(error))
 
-    new.click(new_document, [authenticated], [editing, title, filename, content, preview, editor, delete_panel, status], api_visibility="private", concurrency_id="documents")
+    new.click(new_document, [authenticated], editor_outputs, api_visibility="private", concurrency_id="documents")
 
     def read_document(state, name):
         try:
             heading, name, body = controller.read(state, name)
-            return name, heading, gr.update(value=name, interactive=False), body, body, gr.update(visible=True), gr.update(visible=False), ""
+            return (name, "### 編輯文件", heading, gr.update(value=name, interactive=False), body, body,
+                    gr.update(visible=True), gr.update(visible=False), gr.update(visible=False), "")
         except AppError as error:
-            return gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(), str(error)
-
-    edit.click(read_document, [authenticated, selected], [editing, title, filename, content, preview, editor, delete_panel, status], api_visibility="private", concurrency_id="documents")
+            return (*[gr.skip()] * 9, error_text(error))
 
     def save_document(state, current, name, heading, body):
         try:
             controller.save(state, current, name, heading, body)
-            rows, choices = listing_updates(state)
-            return rows, choices, gr.update(visible=False), "", "已儲存。"
+            return list_for(state), gr.update(visible=False), gr.update(visible=True), "", "已儲存。"
         except AppError as error:
-            return gr.skip(), gr.skip(), gr.skip(), gr.skip(), str(error)
+            return gr.skip(), gr.skip(), gr.skip(), gr.skip(), error_text(error)
 
-    save.click(save_document, [authenticated, editing, filename, title, content], [table, selected, editor, editing, status], api_visibility="private", concurrency_id="documents")
-    cancel.click(lambda: (gr.update(visible=False), "", "", "", "", ""), outputs=[editor, editing, title, filename, content, preview], api_visibility="private", concurrency_id="documents")
+    save.click(save_document, [authenticated, editing, filename, title, content],
+               [doc_list, editor, list_panel, editing, status], api_visibility="private", concurrency_id="documents")
+    cancel.click(lambda: (gr.update(visible=False), gr.update(visible=True), "", "", "", "", "", ""),
+                 outputs=[editor, list_panel, editing, title, filename, content, preview, status],
+                 api_visibility="private", concurrency_id="documents")
 
     def request_delete(state, name):
         try:
-            controller.read(state, name)
-            return name, f"確定刪除 `{name}`？", False, gr.update(visible=True), gr.update(visible=False), ""
+            heading, name, _ = controller.read(state, name)
+            return (name, f"確定刪除「{heading}」（`{name}`）？", False, gr.update(visible=True),
+                    gr.update(visible=False), gr.update(visible=True), "")
         except AppError as error:
-            return "", "", False, gr.update(visible=False), gr.skip(), str(error)
-
-    delete.click(request_delete, [authenticated, selected], [delete_target, delete_note, confirmed, delete_panel, editor, status], api_visibility="private", concurrency_id="documents")
+            return "", "", False, gr.update(visible=False), gr.skip(), gr.skip(), error_text(error)
 
     def do_delete(state, target, check):
         try:
             controller.delete(state, target, check)
-            rows, choices = listing_updates(state)
-            return rows, choices, gr.update(visible=False), "", False, "已刪除。"
+            return list_for(state), gr.update(visible=False), "", False, "已刪除。"
         except AppError as error:
-            return gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(), str(error)
+            return gr.skip(), gr.skip(), gr.skip(), gr.skip(), error_text(error)
 
-    confirm_delete.click(do_delete, [authenticated, delete_target, confirmed], [table, selected, delete_panel, delete_target, confirmed, status], api_visibility="private", concurrency_id="documents")
-    cancel_delete.click(lambda: (gr.update(visible=False), "", False), outputs=[delete_panel, delete_target, confirmed], api_visibility="private", concurrency_id="documents")
+    confirm_delete.click(do_delete, [authenticated, delete_target, confirmed],
+                         [doc_list, delete_panel, delete_target, confirmed, status],
+                         api_visibility="private", concurrency_id="documents")
+    cancel_delete.click(lambda: (gr.update(visible=False), "", False), outputs=[delete_panel, delete_target, confirmed],
+                        api_visibility="private", concurrency_id="documents")
 
     def refresh_documents(state):
         try:
             auth.require_admin(state)
             rag.rebuild_index()
-            rows, choices = listing_updates(state)
-            return rows, choices, "已重新整理。"
+            return list_for(state), "已重新整理。"
         except AppError as error:
-            return gr.skip(), gr.skip(), str(error)
+            return gr.skip(), error_text(error)
 
-    refresh.click(refresh_documents, [authenticated], [table, selected, status], api_visibility="private", concurrency_id="documents")
-    # Preview is local UI rendering, without exposing files through a public URL.
-    content.change(lambda body: body, [content], [preview], api_visibility="private")
-    def refresh_login():
-        pending = auth.needs_initial_setup()
-        return ("### 建立管理員帳號" if pending else "### 管理員登入",
-                gr.update(visible=pending), gr.update(visible=pending),
-                gr.update(visible=pending), gr.update(visible=not pending),
-                "" if pending else auth.config_error)
+    refresh.click(refresh_documents, [authenticated], [doc_list, status], api_visibility="private", concurrency_id="documents")
+    # 預覽只在瀏覽器端更新：fn=None + js，不排隊、不顯示進度遮罩，打字不再卡
+    # 要用 change：Gradio 6.29 的 input 事件搭配純 js 不會觸發
+    content.change(None, [content], [preview], js=PREVIEW_JS, queue=False, show_progress="hidden",
+                   trigger_mode="multiple", api_visibility="private")
 
-    return (authenticated, login_panel, management, refresh_login,
-            [auth_heading, confirmation, setup_hint, setup_button, login_button, login_status])
+    return authenticated, login_panel, management

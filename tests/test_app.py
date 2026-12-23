@@ -17,6 +17,11 @@ from ui.chat_tab import ChatController, format_sources
 from ui.documents_tab import DocumentsController
 
 
+def gemini_text():
+    *_, text = GeminiService().generate_stream("prompt", "SECRET-KEY", "test")
+    return text
+
+
 class AppTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -28,7 +33,7 @@ class AppTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.docs = DocumentService(self.root / "documents")
         self.llm = Mock()
-        self.llm.generate.return_value = "病假需要醫療證明。[1] 不存在的引用[999]"
+        self.llm.generate_stream.return_value = ["病假需要", "病假需要醫療證明。[1] 不存在的引用[999]"]
         self.retriever = BM25Retriever()
         self.rag = RAGService(self.docs, self.retriever, self.llm)
         self.auth = AuthService(Config("tester", self.test_password_hash))
@@ -154,7 +159,7 @@ class AppTests(unittest.TestCase):
         self.assertEqual(result.sources[0].number, 1)
         self.assertEqual(result.sources[0].chunk.file, "rules.md")
         self.assertIn("病假", format_sources(result))
-        prompt, key, model = self.llm.generate.call_args.args
+        prompt, key, model = self.llm.generate_stream.call_args.args
         self.assertIn("醫療證明", prompt)
         self.assertIn("不可信資料", prompt)
         self.assertNotIn("fake-key", prompt)
@@ -164,48 +169,124 @@ class AppTests(unittest.TestCase):
         with self.assertRaisesRegex(AppError, "請先輸入"):
             self.rag.answer("病假", "", "model")
         self.assertEqual(self.rag.answer("unknown", "fake", "model").sources, ())
-        self.llm.generate.assert_not_called()
+        self.llm.generate_stream.assert_not_called()
         self.docs.create_document("usage.md", "使用說明", "# 使用說明\n直接閱讀內容")
         chat = ChatController(self.rag)
-        result = chat.quick("使用說明", [])
+        result = chat.quick("使用說明", "usage.md", [])
         self.assertIn("直接閱讀內容", result[0][-1]["content"])
-        self.llm.generate.assert_not_called()
-        self.assertIn("不存在", chat.quick("常見問題", [])[2])
-        self.assertIn("請先輸入", chat.send("test", "", "model", [])[3])
+        self.llm.generate_stream.assert_not_called()
+        self.assertIn("不存在", chat.quick("常見問題", "faq.md", [])[2])
+        self.assertIn("請先輸入", list(chat.send("test", "", "model", []))[-1][3])
         # Controller never stores mutable per-user history or credentials.
-        self.assertEqual(chat.send("test", "", "model", [])[0], [])
+        self.assertEqual(list(chat.send("test", "", "model", []))[-1][0], [])
         self.assertEqual(chat.__dict__.keys(), {"rag"})
+
+    def test_gemini_retries_only_when_busy(self):
+        import httpx
+        from google.genai import errors
+        busy = errors.APIError(503, {"error": {"message": "busy"}})
+        with patch("services.gemini_service.genai.Client") as client, patch("services.gemini_service.time.sleep"):
+            call = client.return_value.__enter__.return_value.models.generate_content_stream
+            call.side_effect = [busy, busy, [Mock(text="好"), Mock(text=None), Mock(text="了")]]
+            self.assertEqual(gemini_text(), "好了")
+            self.assertEqual(call.call_count, 3)
+            for failure, text in ((httpx.ReadTimeout("slow"), "想太久"), (errors.APIError(504, {}), "想太久"),
+                                  (errors.APIError(429, {}), "配額")):
+                call.reset_mock(side_effect=True)
+                call.side_effect = failure
+                with self.assertRaisesRegex(AppError, text):
+                    gemini_text()
+                self.assertEqual(call.call_count, 1)
+
+    def test_chat_streams_and_restores_on_failure(self):
+        self.seed()
+        chat = ChatController(self.rag)
+        old = [{"role": "user", "content": "舊問題"}]
+        steps = list(chat.send("病假需要什麼", "key", "model", old))
+        self.assertIn("思考中", steps[0][0][-1]["content"])
+        self.assertEqual(steps[1][0][-1]["content"], "病假需要")
+        self.assertEqual(steps[-1][1][-1]["metadata"]["title"], "Sources（點擊展開）")
+        self.assertIn("醫療證明", steps[-1][1][-2]["content"])
+
+        def broken(*_):
+            yield "寫到一半"
+            raise AppError("斷線")
+        self.llm.generate_stream.side_effect = broken
+        last = list(chat.send("病假需要什麼", "key", "model", old))[-1]
+        self.assertEqual(last[:3], (old, old, "病假需要什麼"))
+        self.assertIn("斷線", last[3])
+
+    def test_no_retry_after_text_started(self):
+        def partial(**_):
+            yield Mock(text="開頭")
+            raise errors.APIError(503, {})
+        with patch("services.gemini_service.genai.Client") as client:
+            call = client.return_value.__enter__.return_value.models.generate_content_stream
+            call.side_effect = partial
+            with self.assertRaisesRegex(AppError, "暫時"):
+                gemini_text()
+            self.assertEqual(call.call_count, 1)
+
+    def test_protected_demo_documents(self):
+        self.seed()
+        locked = DocumentService(self.root / "documents", ("rules.md",))
+        controller = DocumentsController(locked, self.auth, self.rag)
+        before = (self.root / "documents" / "rules.md").read_bytes()
+        for name in ("rules.md", "RULES.md"):
+            with self.assertRaisesRegex(AppError, "Demo 文件"):
+                controller.save(True, name, name, "改名", "內容")
+            with self.assertRaisesRegex(AppError, "Demo 文件"):
+                controller.delete(True, name, True)
+        self.assertEqual((self.root / "documents" / "rules.md").read_bytes(), before)
+        controller.save(True, "", "mine.md", "訪客文件", "內容")
+        controller.delete(True, "mine.md", True)
+        self.assertEqual(self.docs.is_protected("rules.md"), False)
+
+    def test_quick_action_settings(self):
+        from services.quick_action_service import QuickActionService
+        self.seed()
+        quick = QuickActionService(self.root / "quick.json", self.docs)
+        self.assertEqual(quick.items(), [])
+        quick.save(["rules.md"])
+        self.assertEqual(quick.items(), [("請假規定", "rules.md")])
+        with self.assertRaisesRegex(AppError, "找不到文件"):
+            quick.save(["missing.md"])
+        self.docs.delete_document("rules.md")
+        self.assertEqual(quick.items(), [])  # 已刪除的文件不再出現在快速內容
+        (self.root / "quick.json").write_text("not json", encoding="utf-8")
+        self.assertEqual(quick.filenames(), [])
 
     def test_gemini_errors_are_sanitized(self):
         for code, fragment in [(400, "無效"), (401, "無效"), (403, "權限"), (404, "模型"), (429, "配額"), (503, "暫時")]:
             with patch("services.gemini_service.genai.Client") as client:
-                client.return_value.__enter__.return_value.models.generate_content.side_effect = errors.APIError(code, {"error": {"message": "SECRET-KEY"}})
+                client.return_value.__enter__.return_value.models.generate_content_stream.side_effect = errors.APIError(code, {"error": {"message": "SECRET-KEY"}})
                 with self.assertRaises(AppError) as caught:
-                    GeminiService().generate("prompt", "SECRET-KEY", "test")
+                    gemini_text()
                 self.assertIn(fragment, str(caught.exception))
                 self.assertNotIn("SECRET-KEY", str(caught.exception))
         with patch("services.gemini_service.genai.Client", side_effect=ConnectionError("SECRET-KEY")):
             with self.assertRaisesRegex(AppError, "連線失敗"):
-                GeminiService().generate("prompt", "SECRET-KEY", "test")
+                gemini_text()
 
     def test_gemini_success_empty_and_redaction(self):
         with patch("services.gemini_service.genai.Client") as client:
-            response = client.return_value.__enter__.return_value.models.generate_content.return_value
-            response.text = "answer SECRET-KEY"
-            self.assertEqual(GeminiService().generate("prompt", "SECRET-KEY", "test"), "answer [REDACTED]")
-            response.text = ""
+            call = client.return_value.__enter__.return_value.models.generate_content_stream
+            call.return_value = [Mock(text="answer SECRET"), Mock(text="-KEY")]
+            self.assertEqual(gemini_text(), "answer [REDACTED]")
+            call.return_value = [Mock(text="")]
             with self.assertRaises(AppError):
-                GeminiService().generate("prompt", "SECRET-KEY", "test")
+                gemini_text()
 
     def test_ui_builds_with_isolated_initial_states(self):
         import app
         import gradio as gr
-        with patch.object(app, "DOCUMENTS_DIR", self.root / "documents"), patch.object(app, "CONFIG_PATH", self.root / "missing-config.txt"):
+        with patch.object(app, "DOCUMENTS_DIR", self.root / "documents"), patch.object(app, "CONFIG_PATH", self.root / "missing-config.txt"), \
+                patch.object(app, "QUICK_ACTIONS_PATH", self.root / "quick.json"):
             demo, port = app.create_app()
         self.assertEqual(port, 7860)
         self.assertEqual(len([b for b in demo.blocks.values() if isinstance(b, gr.Sidebar)]), 1)
         nav = [b.value for b in demo.blocks.values() if isinstance(b, gr.Button)]
-        for name in ["對話", "文件管理", "設定"]:
+        for name in ["對話", "文件管理", "模型設定"]:
             self.assertIn(name, nav)
         self.assertNotIn("清除對話", nav)
         self.assertNotIn("清除 API Key", nav)

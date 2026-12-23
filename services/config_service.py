@@ -2,10 +2,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 import os
 import tempfile
-from threading import RLock
 from services.errors import AppError
 from services.password_service import hash_password, validate_password_hash
 from settings import DEFAULT_MODEL
+
+
+# 還沒設定過管理員時的預設帳密（Demo 用）；執行 setup_admin.py 設定後就不再有效
+DEFAULT_ADMIN_USERNAME = "admin"
+DEFAULT_ADMIN_PASSWORD = "admin"
 
 
 @dataclass(frozen=True)
@@ -20,7 +24,6 @@ class Config:
 class ConfigService:
     def __init__(self, path: Path):
         self.path = path
-        self._setup_lock = RLock()
 
     def needs_initial_setup(self) -> bool:
         if not self.path.exists():
@@ -39,14 +42,14 @@ class ConfigService:
             raise AppError("管理員設定無法初始化，請檢查 config.txt。") from None
         return True
 
-    def initialize_admin(self, username: str, password: str, confirmation: str) -> Config:
-        with self._setup_lock:
-            if not self.needs_initial_setup():
-                raise AppError("管理員已設定，請使用登入。")
-            if password != confirmation:
-                raise AppError("兩次密碼輸入不一致。")
-            self.configure_admin(username, password)
+    def load_or_default(self) -> Config:
+        """沒設定過管理員就用預設帳密，其他設定照 config.txt；設定檔壞掉時照樣報錯，不會退回預設帳密。"""
+        if not self.needs_initial_setup():
             return self.load()
+        values = self._read_values() if self.path.exists() else {}
+        values["ADMIN_USERNAME"] = DEFAULT_ADMIN_USERNAME
+        values["ADMIN_PASSWORD_HASH"] = hash_password(DEFAULT_ADMIN_PASSWORD)
+        return self._config(values)
 
     def _read_values(self, allow_legacy: bool = False) -> dict[str, str]:
         try:

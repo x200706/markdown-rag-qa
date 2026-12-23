@@ -51,37 +51,30 @@ class PasswordSecurityTests(unittest.TestCase):
         self.assertTrue(auth.authenticate("test-admin", "replacement-password"))
         self.assertFalse(auth.authenticate("test-admin", self.password))
 
-    def test_ui_initialization_is_once_only_and_rejects_existing_accounts(self):
-        auth = AuthService(None, config_service=self.service)
-        self.assertTrue(auth.needs_initial_setup())
-        with self.assertRaisesRegex(AppError, "不一致"):
-            auth.initialize_admin("owner", self.password, "different")
+    def test_default_credentials_until_configured(self):
+        auth = AuthService(self.service.load_or_default())
+        self.assertTrue(auth.uses_default_credentials())
+        self.assertTrue(auth.authenticate("admin", "admin"))
+        self.assertFalse(auth.authenticate("admin", "wrong"))
         self.assertFalse(self.path.exists())
-        auth.initialize_admin("owner", self.password, self.password)
-        self.assertFalse(auth.needs_initial_setup())
+        self.service.configure_admin("owner", self.password)
+        auth = AuthService(self.service.load_or_default())
+        self.assertFalse(auth.uses_default_credentials())
+        self.assertFalse(auth.authenticate("admin", "admin"))
         self.assertTrue(auth.authenticate("owner", self.password))
-        saved = self.path.read_bytes()
-        other = AuthService(None, config_service=self.service)
-        with self.assertRaisesRegex(AppError, "已設定"):
-            other.initialize_admin("attacker", "another-password", "another-password")
-        self.assertEqual(saved, self.path.read_bytes())
 
-    def test_ui_setup_does_not_bypass_legacy_or_broken_configuration(self):
+    def test_default_credentials_never_replace_legacy_or_broken_configuration(self):
         for body in ["ADMIN_USERNAME=owner\nADMIN_PASSWORD=old-secret\n",
                      "ADMIN_PASSWORD_HASH=broken\n", "TOP_K=invalid\n", "UNKNOWN=value\n"]:
             self.path.write_text(body, encoding="utf-8")
-            auth = AuthService(None, config_service=self.service)
-            self.assertFalse(auth.needs_initial_setup())
             with self.assertRaises(AppError):
-                auth.initialize_admin("new", self.password, self.password)
+                self.service.load_or_default()
             self.assertEqual(self.path.read_text(encoding="utf-8"), body)
 
-    def test_ui_setup_from_empty_template_preserves_defaults(self):
+    def test_default_credentials_keep_other_settings(self):
         self.path.write_text("ADMIN_USERNAME=admin\nADMIN_PASSWORD_HASH=\nGEMINI_MODEL=test-model\nTOP_K=7\n", encoding="utf-8")
-        self.assertTrue(self.service.needs_initial_setup())
-        config = self.service.initialize_admin("owner", self.password, self.password)
-        self.assertEqual(config.model, "test-model")
-        self.assertEqual(config.top_k, 7)
+        config = self.service.load_or_default()
+        self.assertEqual((config.model, config.top_k), ("test-model", 7))
 
     def test_setup_validation_does_not_write(self):
         for username, password in [("", self.password), ("bad\nUSER", self.password), ("admin", "short"), ("admin", "x" * 1025)]:

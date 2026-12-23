@@ -13,9 +13,9 @@
 | 改文件管理或登入畫面 | `ui/documents_tab.py` |
 | 改設定頁 | `ui/settings_view.py` |
 | 改頁面大標題的共同樣式 | `ui/components.py` |
-| 增加快速內容按鈕 | `settings.py` 的 `QUICK_ACTIONS`，再建立對應 Markdown |
+| 增加快速內容按鈕 | 不用改程式：登入「文件管理」，在列表下方勾選 |
 | 改知識庫內容 | `documents/` 裡的 `.md`，也可從文件管理操作 |
-| 首次建立管理員 | 在「文件管理」填建立表單；已有帳號時只顯示登入 |
+| 預設管理員帳密 | `services/config_service.py` 的 `DEFAULT_ADMIN_*`；設定過就不再有效 |
 | 重設管理員帳密 | 部署者執行 `python setup_admin.py`，不必改 Python |
 | 改啟動模型、Top K、埠號 | `config.txt`，修改後重啟 |
 
@@ -35,12 +35,12 @@
 
 ## 帳密怎麼處理？
 
-首次由「文件管理」表單建立帳號（或由部署者執行 `setup_admin.py`）→ `services/password_service.py` 加鹽產生 scrypt 雜湊 → `services/config_service.py` 儲存設定 → 登入時由 `services/auth_service.py` 驗證。UI 不能重設或覆蓋既有管理員。
+沒設定過時用預設帳密；部署者執行 `setup_admin.py` 後→ `services/password_service.py` 加鹽產生 scrypt 雜湊 → `services/config_service.py` 儲存設定 → 登入時由 `services/auth_service.py` 驗證。UI 不能重設或覆蓋既有管理員。
 
 `config.txt` 保存雜湊，不能用它解密原密碼。這部分的原理與 DB 儲存考量，見 `SECURITY.md`。
 
 ## 外觀的網路需求
 
-Font Awesome 由 cdnjs 載入，Noto Sans TC 由 Google Fonts 載入。沒有網路時會使用系統黑體，圖標可能不顯示，按鈕文字仍可辨識。介面固定淺色，不跟隨系統深色模式。
+Font Awesome 由 cdnjs 載入，Noto Sans TC 由 Google Fonts 載入。沒有網路時會使用系統黑體，圖標可能不顯示，按鈕文字仍可辨識。深淺色與主題色由使用者選擇，不跟隨系統；配色在 `ui/theme.py` 的 LIGHT、DARK、ACCENTS。
 
 改 Python、CSS 或 CDN 設定後，停止 server 並重新執行 `python app.py`，再重新整理瀏覽器。

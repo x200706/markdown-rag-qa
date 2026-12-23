@@ -2,7 +2,7 @@
 
 ## 現在的流程
 
-1. 首次使用可在文件管理頁建立管理員，或在本機 terminal 執行 `python setup_admin.py`，以 getpass 隱藏輸入與確認密碼。
+1. 沒設定過管理員時，預設帳密是公開的 `admin` / `admin`，只適合 Demo：任何能開啟網頁的人都能改、刪文件。正式使用前請執行 `python setup_admin.py`，以 getpass 隱藏輸入與確認密碼。
 2. 由 `secrets.token_bytes(16)` 產生每次設定都不同的 salt。
 3. Python 標準庫 `hashlib.scrypt` 使用 N=131072、r=8、p=1，產生 32-byte 密碼雜湊。計算約需 128 MiB 記憶體，本機实測約 0.5 秒。
 4. config.txt 只存 `ADMIN_PASSWORD_HASH=scrypt$131072$8$1$<salt_hex>$<hash_hex>`；密碼不記錄至檔案或 log。
@@ -35,7 +35,7 @@ Pepper 是可選的額外秘密，和公開 salt 不同；若使用，應放在 
 
 ## 遷移、檔案與剩餘限制
 
-- UI 只允許首次建立管理員；伺服器端每次重新檢查設定，存在雜湊或舊明文密碼時拒絕初始化。這是單管理員初始化，不是開放註冊；重設保留給本機 terminal。僅綁 localhost，首次啟動應由部署者立即完成設定。同一 process 的初始化以鎖序列化；不支援多 process 同時初始化。
+- UI 不能建立、重設或覆蓋管理員，只能由本機 terminal 執行 `setup_admin.py`。設定檔損壞或仍有舊明文密碼時停用登入，不會退回預設帳密。
 
 - `python setup_admin.py --migrate` 原地移除舊明文欄位、保留帳密及其他設定，無明文備份；設定異常或寫入失敗不覆蓋原檔。
 - 新設定 / 重設需要至少 12 字元；遷移既有短密碼會保留它，建議之後換成新的長密碼。密碼不裁切空白，最大 UTF-8 1024 bytes。
