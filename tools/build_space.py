@@ -1,6 +1,6 @@
 """產生要放到 Hugging Face Space 的檔案：python tools/build_space.py <輸出資料夾>
 
-只複製 git 已 commit 的檔案，不含截圖；README 改用 GitHub 上的圖並加上 Space 設定。由 GitHub Actions 自動執行。
+只複製 git 已 commit 的檔案，不含截圖；README 改用 GitHub 上的圖並加上 Space 設定。上傳指令見 README。
 """
 import io
 import subprocess
@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 GITHUB = "https://github.com/x200706/markdown-rag-qa"
 RAW = "https://raw.githubusercontent.com/x200706/markdown-rag-qa/master/"
-SKIP = ("screenshots/", "tools/", ".github/")
+SKIP = ("screenshots/", "tools/")
 HEADER = """---
 title: AI 知識庫
 emoji: 📖
